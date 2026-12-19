@@ -1,6 +1,7 @@
 """Local MAD echo provider. Linux host, two isolated NetBSD stacks per incarnation."""
 import fcntl,json,os,select,socket,sqlite3,subprocess,sys,time,uuid
 from pathlib import Path
+from recovery import Recovery
 from budget import setup,debit,validate
 from driver_owner import recv,send
 
@@ -55,7 +56,8 @@ def bootstrap(path):
 def owner(path):
     os.umask(0o077)
     oldfd=os.environ.pop('MAD6_REEXEC_LOCK',None)
-    lock=open(path/'lock','a') if oldfd is None else os.fdopen(int(oldfd),'a')
+    inherited=os.environ.pop('MAD7_HANDOFF',oldfd)
+    lock=open(path/'lock','a') if inherited is None else os.fdopen(int(inherited),'a')
     if not os.path.samestat(os.stat(path/'lock'),os.fstat(lock.fileno())): return 73
     os.set_inheritable(lock.fileno(),False)
     try: fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -89,7 +91,9 @@ def owner(path):
             listener.bind(str(endpoint))
             listener.listen(8)
             listener.settimeout(.3)
+            recovery=Recovery(path)
             while all(c.poll() is None for c in children):
+                recovery.tick()
                 try: conn,_=listener.accept()
                 except socket.timeout: continue
                 with conn:
@@ -97,7 +101,7 @@ def owner(path):
                     try: q=recv(conn)
                     except (OSError,EOFError,ValueError,RecursionError): continue
                     if q=={'op':'describe'}:
-                        result=dict(**cfg,generation=g,instance=instance,workers=[c.pid for c in children])
+                        result=dict(**cfg,pid=os.getpid(),generation=g,instance=instance,workers=[c.pid for c in children])
                     else: result=request(db,cfg,g,p,q)
                     try: send(conn,result=result)
                     except OSError: pass

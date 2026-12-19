@@ -35,3 +35,36 @@ Record failures, untested assumptions and changes to the comparison workload alo
 For the Linux-hosted rump experiment the build used [buildrump.sh](https://github.com/rumpkernel/buildrump.sh) at `6cccd464a9675ce19eaca569b1c9c2837492038c` with [src-netbsd](https://github.com/rumpkernel/src-netbsd) at `82f3a6905f6a3a65ceb3a21046de62437f61e7dd`. The host compiler used GNU C11 and `-fcommon`. The legacy build needed `MKWERROR=no` and `-Wno-error`. The dynamic library version gave a symbol-table diagnostic. The successful experiment linked the rump components statically. The earlier rump_smoke.sh is a separate NetBSD-only test proposal.
 
 The Genode experiment used [Genode](https://github.com/genodelabs/genode) at `0f275e7afaab44e9a45cecd0eac0b88691278477`, the 25.05 toolchain and the 6.18.19 Linux port. Target was driver/usb_serial for x86-64 PC with NOVA. Linux drivers and build dependencies are external to this repository.
+
+## 0.7 · Surviving peers, sockets and hierarchical scheduling
+
+### Replacement
+
+Three owners ran as separate Linux processes under the same trusted account. B and C were enrolled to reconstruct A. With A suspended for 700 ms, neither peer replaced it. After forced termination, B acquired the released lock and the replacement answered the discovery query after 354 ms in one run. This is a single observation, not a latency guarantee. C did not start a duplicate. A retained its logical identity and request receipts, and its remaining budget still prevented early admission. The second forced loss exhausted the single recovery credit.
+
+The credit is spent before launch. If a peer dies between recording that debit and starting the replacement, an operator must reconcile the attempt. This experiment assumes a shared local filesystem, a trusted enrollment file and one boot. The lock is not a distributed consensus protocol.
+
+### Socket service
+
+Each instance of Stack manages a separate NetBSD rump worker connected to a private shared-memory network. The test used two addresses in the documentation range, with explicit endpoint permissions. A TCP client transferred 4,096 binary bytes, half-closed its write side and received a reply. An endpoint outside the application policy and an invalidated handle were rejected. Connected UDP carried 60 scheduled datagrams and a return message. No host NIC was required.
+
+The Python API is synchronous. Use open, bind, listen, connect, accept, send, receive, shutdown_write and close. Stream calls can complete partially. A timeout disposes of the worker, invalidating its handles. This API is for cooperating code. The endpoint checks do not sandbox a process able to invoke the underlying helper. A recovered owner does not migrate existing connections.
+
+### Fairness
+
+In [the live trial](../experiments/socket_trial.py), group A received one share and B received two. Equal-weight A clients each sent 10 UDP datagrams. B's only client sent 40. Each datagram was 32 payload bytes.
+
+An earlier implementation failed with continuously replenished queues. It treated a momentarily empty queue as a new arrival and advanced its position too far. The fix computes the service floor before removing the packet. The [12-case regression](../experiments/fair_matrix.csv) covers three packet-size mixes at four rates. Across 10,000 ticks per case it checks total admission and weighted byte discrepancies within packet-size bounds. Rate meters persist in SQLite. Pending work and virtual scheduling positions are currently volatile.
+
+### Repeat the experiments
+
+From experiments, run python3 fair_matrix.py for the simulated comparison. With the same compatible rump build as 0.6 and a Linux host with pidfd support, run the following in a disposable workspace.
+
+```sh
+bash build6.sh
+python3 peer_trial.py
+bash build_transport.sh
+python3 socket_trial.py
+```
+
+The peer trial deliberately pauses and kills the private owners it launches. The socket trial creates an isolated bus. Neither experiment requires privileged execution.
