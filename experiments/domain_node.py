@@ -75,16 +75,19 @@ def run():
                 break
             time.sleep(.2)
         time.sleep(.5)
-        try:
-            snap=decide(voters('BCE'),1,2)
-        except Unavailable:
-            print('HELD without quorum')
-        else:
+        for ballot in range(2,10):
+            try:
+                snap=decide(voters('BCE'),1,ballot)
+            except Unavailable:
+                print('HELD without quorum',ballot)
+                time.sleep(1)
+                continue
             q=queue(snap)
             print('RESTORED',check(q,29))
             work(q,29,60)
             assert decide(voters('BCE'),2,2,pack(q.db))==pack(q.db)
-            print('RECOVERED',check(q,60))
+            print('RECOVERED',check(q,60),'ballot',ballot)
+            break
     while True:
         time.sleep(10)
 

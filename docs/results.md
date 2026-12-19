@@ -361,3 +361,60 @@ The [156 rows](../experiments/fault_domains.csv) include six fault sets helped b
 Use Python 3.11 or later on Linux with assertions enabled and OpenSSL 3. From experiments run python3 -m unittest -v, python3 beacon_trial.py and python3 fault_domains.py. All 72 unit tests passed. The multicast test needs local IPv4 multicast. Run python3 portable.py with Firefox on PATH. It creates a temporary headless profile and a private loopback origin.
 
 For the guest runs use the Debian 12 setup documented under 0.9 with room for five 320 MiB guests. Run bash domain_build.sh followed by python3 domain_trial.py from a disposable experiments directory. Keep the locally built initramfs private. The harness deliberately destroys only the guest disks it creates.
+
+## 0.14 · Routed discovery, resilient purchases and changing implementations
+
+### One buyer and three remote networks
+
+Five Linux guests used QEMU socket pairs with no external network. A sent a signed challenge to B. B forwarded it by local broadcast on three separate IPv4 /30 links and routed the replies. A knew the trust keys and the site map. It learned the service endpoints from the replies. The extra A–D link carried no service traffic. Each guest booted with its own temporary private key.
+
+| Seller | Price per tick | Dependencies for service |
+| --- | ---: | --- |
+| C | 2 | west, gateway |
+| D | 3 | west, gateway |
+| E | 5 | east, gateway |
+
+The [buyer](../experiments/routed.py) discovered all three sellers. For two ticks and one slot per seller, the cheapest pair C+D cost 10. Requiring coverage of either site loss selected C+E for 14. Adding a gateway outage made the problem infeasible. These are policy checks on the same offers. Only C+E was purchased. Both returned verified outputs on tick one. The harness then terminated C and D. A timed out on C and verified E's output on tick two. The test uses pure jobs, scripted logical time and one gateway. The provider takes the invocation tick from the cooperative fixture. There is no external clock or adversarial network qualification.
+
+The [price test](../experiments/test_mad14.py) checks 125 price triples against 20 budgets. Exactly one seller from each site is necessary and sufficient in that model. The selected charge must equal twice the sum of the cheaper west price and the east price whenever affordable.
+
+### Evolution and cross-OS reproduction
+
+The [selection trace](../experiments/evolution.json) starts with repeated addition costing 13 modeled operations. Multiply plus add costs the posted multiply price plus one. At prices 2, 20, 2 and 2, selected modes were 1, 0, 0 and 1. The third probe deliberately failed. These prices are synthetic. The search also rejected two altered functions, broader rights, a schema change and a charge change in every round.
+
+A separate [target trial](../experiments/cross_os.py) checked the existing and proposed implementation on Genode/NOVA through emulated USB serial. The Linux reference and Genode C++ component agreed on 2,560 frames across 256 inputs, five generation positions and two modes. The low-price candidate passed and ran the following chains.
+
+| Seed | Linux child | Genode | Linux child | Genode |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 17 | 238 | 39 | 12 |
+| 1 | 30 | 151 | 188 | 157 |
+| 127 | 132 | 197 | 18 | 251 |
+| 255 | 4 | 69 | 146 | 123 |
+
+All four fifth steps were refused. Each Linux step used a fresh process. Genode used a resident interpreter for successive descriptions. The host transported frames and controlled the trial. The experiment demonstrates propagation of bounded state and behavior across operating systems. Independent boot, arbitrary binary migration and autonomous deployment remain open.
+
+### Two lost disks and a disconnected survivor
+
+In two [combined trials](../experiments/combined_trial.py), A, B and D first accepted 29 completed jobs. The harness disconnected E's virtual NIC and destroyed guests A and D and their disks. B and C could not commit on ballot two. Restoring only E's link let B, C and E recover on ballot three. Counts went from (5, 5, 19) to (10, 10, 40) in both runs. All guests shared one physical host. The two loss experiments used separate runs.
+
+### Reproduction
+
+Run from a disposable experiments checkout on Debian 12 with the 0.13 guest prerequisites, OpenSSL 3 and Python assertions enabled. Keep all generated images private and discard them afterward. The routed images contain lab signing keys.
+
+```sh
+python3 -m unittest -q
+python3 evolution.py
+bash route_build.sh
+python3 route_trial.py
+bash domain_build.sh
+python3 combined_trial.py
+```
+
+All 77 unit tests passed. For the cross-OS trial, export GENODE and BUILD pointing at the prepared 0.8 raw serial echo source and build trees in a disposable checkout. Run the following commands once in that copy.
+
+```sh
+bash genode14/build.sh
+python3 cross_os.py "$BUILD/var/run/mad_child.iso"
+```
+
+Tested ISO SHA-256 was c26771fa195237ad7bf092fc6f716eed0f9bb1291de124e08d307e46ec33aef3. Build timestamps and local inputs may differ.

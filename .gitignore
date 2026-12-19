@@ -6,3 +6,6 @@ experiments/net6
 *.log
 *failure.json
 experiments/transport
+experiments/*.gz
+experiments/*.pem
+experiments/*.iso

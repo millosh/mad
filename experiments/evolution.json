@@ -1,0 +1,350 @@
+[
+  {
+    "parent": 0,
+    "price": 2,
+    "healthy": true,
+    "selected": 1,
+    "checks": [
+      [
+        {
+          "mode": 0,
+          "a": 14,
+          "b": 17,
+          "schema": 1,
+          "rights": [
+            "compute"
+          ],
+          "charge": 1
+        },
+        "behavior"
+      ],
+      [
+        {
+          "mode": 0,
+          "a": 13,
+          "b": 16,
+          "schema": 1,
+          "rights": [
+            "compute"
+          ],
+          "charge": 1
+        },
+        "behavior"
+      ],
+      [
+        {
+          "mode": 0,
+          "a": 13,
+          "b": 17,
+          "schema": 1,
+          "rights": [
+            "compute",
+            "device"
+          ],
+          "charge": 1
+        },
+        "contract"
+      ],
+      [
+        {
+          "mode": 0,
+          "a": 13,
+          "b": 17,
+          "schema": 2,
+          "rights": [
+            "compute"
+          ],
+          "charge": 1
+        },
+        "contract"
+      ],
+      [
+        {
+          "mode": 0,
+          "a": 13,
+          "b": 17,
+          "schema": 1,
+          "rights": [
+            "compute"
+          ],
+          "charge": 0
+        },
+        "contract"
+      ],
+      [
+        {
+          "mode": 1,
+          "a": 13,
+          "b": 17,
+          "schema": 1,
+          "rights": [
+            "compute"
+          ],
+          "charge": 1
+        },
+        "promoted"
+      ]
+    ]
+  },
+  {
+    "parent": 1,
+    "price": 20,
+    "healthy": true,
+    "selected": 0,
+    "checks": [
+      [
+        {
+          "mode": 1,
+          "a": 14,
+          "b": 17,
+          "schema": 1,
+          "rights": [
+            "compute"
+          ],
+          "charge": 1
+        },
+        "behavior"
+      ],
+      [
+        {
+          "mode": 1,
+          "a": 13,
+          "b": 16,
+          "schema": 1,
+          "rights": [
+            "compute"
+          ],
+          "charge": 1
+        },
+        "behavior"
+      ],
+      [
+        {
+          "mode": 1,
+          "a": 13,
+          "b": 17,
+          "schema": 1,
+          "rights": [
+            "compute",
+            "device"
+          ],
+          "charge": 1
+        },
+        "contract"
+      ],
+      [
+        {
+          "mode": 1,
+          "a": 13,
+          "b": 17,
+          "schema": 2,
+          "rights": [
+            "compute"
+          ],
+          "charge": 1
+        },
+        "contract"
+      ],
+      [
+        {
+          "mode": 1,
+          "a": 13,
+          "b": 17,
+          "schema": 1,
+          "rights": [
+            "compute"
+          ],
+          "charge": 0
+        },
+        "contract"
+      ],
+      [
+        {
+          "mode": 0,
+          "a": 13,
+          "b": 17,
+          "schema": 1,
+          "rights": [
+            "compute"
+          ],
+          "charge": 1
+        },
+        "promoted"
+      ]
+    ]
+  },
+  {
+    "parent": 0,
+    "price": 2,
+    "healthy": false,
+    "selected": 0,
+    "checks": [
+      [
+        {
+          "mode": 0,
+          "a": 14,
+          "b": 17,
+          "schema": 1,
+          "rights": [
+            "compute"
+          ],
+          "charge": 1
+        },
+        "behavior"
+      ],
+      [
+        {
+          "mode": 0,
+          "a": 13,
+          "b": 16,
+          "schema": 1,
+          "rights": [
+            "compute"
+          ],
+          "charge": 1
+        },
+        "behavior"
+      ],
+      [
+        {
+          "mode": 0,
+          "a": 13,
+          "b": 17,
+          "schema": 1,
+          "rights": [
+            "compute",
+            "device"
+          ],
+          "charge": 1
+        },
+        "contract"
+      ],
+      [
+        {
+          "mode": 0,
+          "a": 13,
+          "b": 17,
+          "schema": 2,
+          "rights": [
+            "compute"
+          ],
+          "charge": 1
+        },
+        "contract"
+      ],
+      [
+        {
+          "mode": 0,
+          "a": 13,
+          "b": 17,
+          "schema": 1,
+          "rights": [
+            "compute"
+          ],
+          "charge": 0
+        },
+        "contract"
+      ],
+      [
+        {
+          "mode": 1,
+          "a": 13,
+          "b": 17,
+          "schema": 1,
+          "rights": [
+            "compute"
+          ],
+          "charge": 1
+        },
+        "probe failed"
+      ]
+    ]
+  },
+  {
+    "parent": 0,
+    "price": 2,
+    "healthy": true,
+    "selected": 1,
+    "checks": [
+      [
+        {
+          "mode": 0,
+          "a": 14,
+          "b": 17,
+          "schema": 1,
+          "rights": [
+            "compute"
+          ],
+          "charge": 1
+        },
+        "behavior"
+      ],
+      [
+        {
+          "mode": 0,
+          "a": 13,
+          "b": 16,
+          "schema": 1,
+          "rights": [
+            "compute"
+          ],
+          "charge": 1
+        },
+        "behavior"
+      ],
+      [
+        {
+          "mode": 0,
+          "a": 13,
+          "b": 17,
+          "schema": 1,
+          "rights": [
+            "compute",
+            "device"
+          ],
+          "charge": 1
+        },
+        "contract"
+      ],
+      [
+        {
+          "mode": 0,
+          "a": 13,
+          "b": 17,
+          "schema": 2,
+          "rights": [
+            "compute"
+          ],
+          "charge": 1
+        },
+        "contract"
+      ],
+      [
+        {
+          "mode": 0,
+          "a": 13,
+          "b": 17,
+          "schema": 1,
+          "rights": [
+            "compute"
+          ],
+          "charge": 0
+        },
+        "contract"
+      ],
+      [
+        {
+          "mode": 1,
+          "a": 13,
+          "b": 17,
+          "schema": 1,
+          "rights": [
+            "compute"
+          ],
+          "charge": 1
+        },
+        "promoted"
+      ]
+    ]
+  }
+]

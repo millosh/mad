@@ -145,3 +145,21 @@ The portable object consists of a definition, state and remaining budget. The tw
 ### Correlated loss
 
 Model a failure domain as a set of dependencies lost together. Eliminate all affected voters before counting the remaining majority. The five-guest experiment keeps the original membership threshold of three even when only two voters respond. It does not shrink the membership to make an outage disappear. A correlated loss that removes the majority requires a distinct prior handoff or an independent authority before work can continue.
+
+## 0.14 · Which alternatives count?
+
+### Reachability and purchase
+
+A buyer sends a fresh signed challenge to one configured relay. The relay checks the pinned buyer, root and source. It broadcasts only onto its three downstream test links. Sellers return signed offers by routed unicast. A accepts an offer only for this root and nonce, an eligible seller, a future expiry and an endpoint equal to the packet source. A later bid and result bind the exact offer and invocation. The reply address comes from the fixture, never from a caller-selected forwarding target. Repeated discovery can cause repeated replies. This finite lab uses a receive limit and has no general replay cache.
+
+The buyer supplies the dependency sets. For each declared fault set, at least one selected seller must have no dependency in that set. The pair must fit the wallet before bidding. Choose minimum total cost with lexical ties. Unknown placements are ineligible. Refuse if no pair qualifies. A candidate pair becomes active only after two grants and two verified results. Each reservation has its own lifetime. A partial acquisition requires reconciliation and cannot be advertised as redundant. There is no atomic bundle commit.
+
+### A successor may change its implementation
+
+The parent proposes six single changes to its affine byte module. Keep the schema, authority and charge fixed. Check the output, generation, remaining fuel and acceptance marker at every legal input, including exhaustion. Only a cheaper equivalent candidate proceeds to a target probe. A failed check leaves the original selected. A later price change can switch back. The comparison covers the specified finite domain. It says nothing about time, memory side channels or general program equivalence.
+
+The eight bytes in order are version, mode, multiplier, offset, state, generation, fuel and marker. Valid inputs have version 1, mode 0 or 1, marker 77, and generation plus fuel equal to four. Zero fuel produces a refusal marker of zero. The trusted harness controls lineage. A copied frame alone cannot enforce an aggregate budget against replay. The two adapters have fixed privileges and the search cannot install a new interpreter.
+
+### Recovering a majority
+
+During combined loss, retain the original threshold. The successor retries a failed prepare with a higher ballot, up to ballot nine in this fixture. On reconnection, recover the highest accepted value from a majority before extending the queue. If no majority returns during that window, the service stays paused. Permanent erasure of all evidence remains outside this protocol.
