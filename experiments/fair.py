@@ -47,6 +47,10 @@ class Fair:
         return 'queued'
 
     def pop(self,now):
+        with self.db:
+            return self._pop(now)
+
+    def _pop(self,now):
         # Freeze the fairest eligible packet while waiting on a shared parent.
         # Never let a small request continually steal a large request's refill.
         def score(l):
@@ -58,21 +62,20 @@ class Fair:
             g,w,p=self.leaves[l]
             if g in blocked: continue
             n,item=self.q[l][0]
-            with self.db:
-                path=self.path(l)
-                status,_=debit(self.db,path,n,now)
-                if status=='throttled':
-                    # Probe narrower limits in a savepoint without consuming credit.
-                    for scope in ('l:'+l,'g:'+g,'root'):
-                        self.db.execute('SAVEPOINT probe')
-                        state,_=debit(self.db,{scope:path[scope]},n,now)
-                        self.db.execute('ROLLBACK TO probe')
-                        self.db.execute('RELEASE probe')
-                        if state!='admitted': break
-                    if scope=='root': return None
-                    if scope=='g:'+g: blocked.add(g)
-                    continue
-                if status!='admitted': raise RuntimeError(status)
+            path=self.path(l)
+            status,_=debit(self.db,path,n,now)
+            if status=='throttled':
+                # Probe narrower limits in a savepoint without consuming credit.
+                for scope in ('l:'+l,'g:'+g,'root'):
+                    self.db.execute('SAVEPOINT probe')
+                    state,_=debit(self.db,{scope:path[scope]},n,now)
+                    self.db.execute('ROLLBACK TO probe')
+                    self.db.execute('RELEASE probe')
+                    if state!='admitted': break
+                if scope=='root': return None
+                if scope=='g:'+g: blocked.add(g)
+                continue
+            if status!='admitted': raise RuntimeError(status)
             # Advance floors using the active set before removing a head.
             self.floor=max(self.floor,min(self.service['g:'+self.leaves[i][0]] for i in choices))
             self.group_floor[g]=max(self.group_floor[g],min(self.service['l:'+i] for i in choices if self.leaves[i][0]==g))

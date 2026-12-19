@@ -85,3 +85,57 @@ wc -c uart.log usb.log
 ```
 
 The lab ISO SHA-256 was 36c3429de04d871c65e3d1e51e337aac442fd5553fcc0409cdd90183a70f12bf. Byte counts can vary with timing. This demonstrates output through an emulated USB device. Physical hardware, input, MAD access control and driver replacement remain untested in this guest.
+
+## 0.8 · Reconstruction across hosts, persistent scheduling and USB input
+
+### Two hosts and one resource per trial
+
+[peer_pair.py](../experiments/peer_pair.py) runs a synthetic byte reversal service between two Linux hosts over an existing private tunnel. The worker and the durable result store start on opposite hosts. The surviving peer owns the queue and the only result store. The worker can propose a result but cannot commit directly. After a disconnect or a missed reply, the survivor advances the generation and consumes one credit in a single conditional update. It reopens the scheduler and starts a fresh local worker process. A repeated dispatch ID recovers the in-flight packet without a second debit.
+
+| Surviving host | Injected fault | First replacement commit after detection | Original / replacement commits | Late result |
+| --- | --- | --- | --- | --- |
+| A | Worker exits | 45 ms | 7 / 53 | None |
+| A | Worker delays 3 s | 45 ms | 7 / 53 | Rejected |
+| B | Worker exits | 121 ms | 7 / 53 | None |
+| B | Worker delays 3 s | 166 ms | 7 / 53 | Rejected |
+
+Each run committed 60 distinct results with 10, 10 and 40 packets by client. Each timing is a single observation excluding failure detection. The silent worker test waits 1.5 seconds for the start of a reply. The fixture also validates proposed results against the local reference function. Only the SQLite effect is fenced. Other side effects would need their own enforcement. The experiment keeps the resource host alive and tests both placements separately. It does not replicate the store, reboot either machine, migrate live sockets or protect against loss of both peers.
+
+For replication, use two trusted hosts on a private link with TCP access to a temporary high port. Put the experiments directory on both. Supply the same fresh private PAIR_TOKEN environment variable to both processes. Use a protected transport since the fixture sends that token over the link. Set OWNER and WORKER to their private addresses. Start the following on the survivor.
+
+```sh
+python3 peer_pair.py survive "$OWNER" "$WORKER" 45682
+```
+
+On the other machine run these two independent invocations within the listener window. Exit 23 is the deliberately interrupted first worker.
+
+```sh
+python3 peer_pair.py remote "$OWNER" 45682 || test "$?" = 23
+python3 peer_pair.py remote "$OWNER" 45682
+```
+
+Exchange roles and use a fresh port and token for the reverse placement. Both trial databases are disposable.
+
+### Persistent fair scheduling
+
+[Durable](../experiments/durable.py) uses one SQLite file per hierarchy. It records binary payloads, FIFO order, rational service positions, group and root floors, rate meters and operation receipts. A transaction covers selection, debit, dequeue and receipt. A repeated operation ID with identical arguments replays its answer, including an empty poll. Conflicting requests and changed configurations are rejected. A new poll needs a new ID. A receipt shows admission only. External delivery still requires agreement with the recipient.
+
+The [restart comparison](../experiments/restart_matrix.csv) varies the restart interval over 120 admissions. Reopening after every admission while retaining only meters and recreating the same backlog gave 120, 0, 0. Restoring full state gave 20, 20, 80. All 11 full-state rows, including the control, reproduced every decision. At interval three the meters-only run gave 40, 0, 80 even though both parent groups received exactly their intended shares.
+
+[Tests](../experiments/test_durable.py) compare 200 mixed-size polls with a continuously running scheduler, including balances and replay after each reopen. Abrupt child exits test rollback before commit and recovery after commit. All 44 unit tests passed. Run python3 -m unittest -v, python3 fair_matrix.py and python3 restart_matrix.py from experiments on Linux with Python 3.12. Keep assertions enabled.
+
+The current implementation rewrites a small queue snapshot per change and retains receipts indefinitely. No throughput or storage bound is claimed. The budget clock deliberately holds across a host boot change pending reconciliation. This is persistence across process restarts on the same boot.
+
+### Raw bidirectional Genode USB serial
+
+The previous scenario sent a log to the host. This one connects guest stdin and stdout to the terminal crosslink. A random newline-terminated challenge first returned a carriage return in place of the expected final byte. Raw VFS configuration alone still failed. The USB serial compatibility layer also needed input and output termios flags cleared in this disposable guest.
+
+Use the same Genode revision, prepared PC depot and toolchain as in 0.7. In a disposable checkout with local driver builds and automatic depot refresh disabled, run the following with GENODE and BUILD set to the source and build directories. The preparation script modifies the checkout. Its generated scenario and driver source were compared byte for byte with the files used in the lab.
+
+```sh
+python3 genode_prepare.py "$GENODE"
+make -C "$BUILD" KERNEL=nova BOARD=pc run/mad_echo
+python3 genode_echo.py "$BUILD/var/run/mad_echo.iso"
+```
+
+[Preparation](../experiments/genode_prepare.py) and [host harness](../experiments/genode_echo.py) use QEMU software emulation, no guest NIC and a private Unix socket for the emulated USB serial backend. A separate UART confirms attachment. Three fresh boots each returned a 21-byte challenge, bytes 0 through 255 and 1,024 random bytes exactly. The ISO SHA-256 was 18c96a20b138d6ba33f213bc7bacfcd6eda8f02824773cbc32b639f273cb9af5. These are sequential round trips. Concurrent full-duplex traffic, sustained throughput, hardware and hot unplug remain open.
