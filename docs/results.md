@@ -315,3 +315,49 @@ The [32 simulations](../experiments/scaling.csv) compare fixed and elastic pools
 Across all 16 paired traces the two policies completed and expired the same numbers and had the same 95th percentile waiting time. Elastic allocation used fewer worker-ticks. At the largest size the memory-pressure trace expired 7,500 requests and the loss trace expired 12,000 under both policies. Scaling cannot make absent capacity available. Startup time and cost are excluded from the discrete model.
 
 Run python3 failure12.py, python3 scale12.py and python3 -m unittest -v from experiments with normal Python assertions. All 65 tests passed. The suite includes altered checkpoints, expired invitations and incorrect proofs, duplicate signer attempts, conflicting decisions across restart, failures of either quorum and hard resource reductions.
+
+## 0.13 · Membership history, resource markets, portable modules and shared failures
+
+See the [contract](recovery-contract.md) for assumptions. The following experiments exercise separate properties.
+
+### Four membership transitions and two providers
+
+The [ancestry verifier](../experiments/ancestry.py) started from a pinned root, learned two generations, reopened its database and continued to generation four. Tests rejected omitted, repeated, modified and stale generations. A valid alternative subset of signatures on the same decisions gave the same final root.
+
+The [discovery trial](../experiments/beacon_trial.py) ran independently on three Linux hosts. Each buyer discovered two local seller processes via multicast without a list of service addresses. The test did not multicast across hosts. Each provider was already a member of the verified group.
+
+| Buyer action | Decision | Credits available |
+| --- | --- | ---: |
+| Start | No reservations | 15 |
+| One slot for two ticks at 2 | Granted, response lost and recovered after wallet restart | 11 |
+| Request another slot from the occupied seller | Refused, reservation released | 11 |
+| One slot for two ticks at 5 from the other seller | Granted | 1 |
+
+Both providers returned a verified signed result for a job under their lease on each host. The [market tests](../experiments/test_mad13.py) also cover a second distinct job beyond capacity, expired leases, conflicting bid IDs, altered prices and replies, and a second reservation exceeding the remaining budget. Prices are posted by the sellers and the buyer chooses the cheapest eligible offer in this workload.
+
+### Native Python and Firefox
+
+A [native test harness](../experiments/portable.py) and a [worker interpreter](../experiments/portable_worker.js) ran a four-step module under Linux and Firefox 158.0. Each step computes (13x + 17) modulo 256. The first native process exited before Firefox started. A worker spawned a nested worker and the browser returned the module state to a fresh native process. The harness checked the returned state against the expected trajectory. The [three traces](../experiments/portability.csv) record the starting and derived intermediate values and final results. All three exhausted exactly four steps. These are different execution environments on one OS. Windows, Android, standalone hardware and migration of native binaries were not tested.
+
+### Two correlated guest losses
+
+The [guest harness](../experiments/domain_trial.py) created five Linux VMs under QEMU software emulation, each with a separate disposable ext4 disk. A, B and D accepted a checkpoint after 29 results. The harness killed A and D together and removed both disks. B was the only remaining member of the original accepting majority. B, C and E recovered the chosen snapshot with counts 5, 5 and 19 and completed the remaining 31 operations. Final counts were 10, 10 and 40.
+
+A separate run removed A, D and E. B still held data, but B and C could not form a majority and stopped. These [guest results](../experiments/domain_results.csv) demonstrate correlated VM and disk loss on a single physical host. No real power feed, rack or network uplink was interrupted.
+
+### Modeled physical dependencies
+
+The [enumerator](../experiments/fault_domains.py) maps each voter to a power feed P, rack R and uplink W. A failure removes every dependent voter. Both layouts use the same universe of twelve labels, including labels unused in one layout. Moving B from P1/R2/W2 to P4/R2/W4 changed the following counts.
+
+| Layout | One fault resumed | Two faults resumed |
+| --- | ---: | ---: |
+| Shared | 11 of 12 | 38 of 66 |
+| Spread | 12 of 12 | 39 of 66 |
+
+The [156 rows](../experiments/fault_domains.csv) include six fault sets helped by the move and four harmed. The occurrence probabilities are unknown. A two-label failure can represent one common cause or two independent events. The simulation tests reachability of a quorum and replay of its chosen value.
+
+### Reproduction
+
+Use Python 3.11 or later on Linux with assertions enabled and OpenSSL 3. From experiments run python3 -m unittest -v, python3 beacon_trial.py and python3 fault_domains.py. All 72 unit tests passed. The multicast test needs local IPv4 multicast. Run python3 portable.py with Firefox on PATH. It creates a temporary headless profile and a private loopback origin.
+
+For the guest runs use the Debian 12 setup documented under 0.9 with room for five 320 MiB guests. Run bash domain_build.sh followed by python3 domain_trial.py from a disposable experiments directory. Keep the locally built initramfs private. The harness deliberately destroys only the guest disks it creates.

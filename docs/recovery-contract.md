@@ -117,3 +117,31 @@ Strict old majorities intersect. With persistent sign-once journals and cooperat
 Workers are separate from voting identities. A process consumes one simulated CPU unit and two memory units. For CPU budget c, memory budget m and local limit L, the hard ceiling is min(L,c,floor(m/2)). Demand requests one worker per two waiting operations, rounded upward. Growth reacts to demand immediately. Ordinary contraction requires two consecutive low-demand samples. Hard capacity reductions apply immediately, even during that delay.
 
 The live fixture uses actual worker subprocesses with controlled budget inputs. These units are policy limits. Kernel memory enforcement, telemetry-based admission and capacity sharing among unrelated services are outside this profile.
+
+## 0.13 · Ancestry, discovery and resource rights
+
+### What identifies a history
+
+A verifier starts with an independently pinned record. For each generation it checks the old seals and new installation receipts against the same successor plan. It derives the next root from the run, epoch, fresh keys and plan digest. Different valid subsets of witnesses to one plan yield the same root. A substituted checkpoint changes the digest. The next decision must refer to that root.
+
+The [local view](../experiments/ancestry.py) atomically extends a SQLite list of verified roots. The chain must include the entire stored prefix, and no voting key may recur. This rejects a valid but shorter history after a restart. A first-time verifier can establish ancestry from its anchor. It needs an independent freshness signal to detect a withheld newer generation. The current fixture rotates keys within three stable site labels, verifies full histories and assumes the local database cannot be rolled back.
+
+### Finding providers without a referral ring
+
+A buyer sends a fresh challenge to a multicast group. Each provider answers from its service socket with the challenge, membership root, service name, endpoint, price and expiry bound by its signature. The buyer checks the root and sender key, echoed challenge, source endpoint and expiry before ranking offers. A discovery response confers no new voting identity. This experiment starts with verified members and discovers service endpoints. Multicast stays on the loopback interface with a zero hop limit.
+
+### Market and failure rules
+
+Prices are integer credits per slot per tick. A buyer chooses an offer under its ceiling and reserves price times units times duration before sending a signed bid. A seller serializes admission against all its unexpired grants. The response binds the bid digest and lease end. A refusal releases the reservation. An unanswered bid leaves funds reserved, and the buyer can resubmit the identical bid to recover the recorded decision. Changing an existing operation is a conflict.
+
+The seller checks the signed invocation against the lease and tick. It limits distinct job strings to the allocated slots per tick. Duplicate invocations may recompute a pure result. Arbitrary external effects would need their own receipts. The market assumes cooperating wallets, a shared logical tick and private test transport. It provides no real payment settlement, transferable currency, incentive compatibility or protection from a dishonest buyer who discards its wallet.
+
+### Reproduction boundary
+
+The native and browser adapters support one tiny declarative module. A definition specifies a bounded affine transformation on a byte. Each generation transforms state once, increments its generation and consumes one of four steps. The native launcher exits. A Firefox worker instantiates its own worker script for the next generation. The browser returns the resulting description to a host that permits one final native child. The harness rejects unexpected state and serves only the fixed scenario on a temporary loopback origin.
+
+The portable object consists of a definition, state and remaining budget. The two interpreters and the bridge must already exist. This is bounded reproduction under host permissions. It does not install executable code into another machine or establish an autonomous operating system.
+
+### Correlated loss
+
+Model a failure domain as a set of dependencies lost together. Eliminate all affected voters before counting the remaining majority. The five-guest experiment keeps the original membership threshold of three even when only two voters respond. It does not shrink the membership to make an outage disappear. A correlated loss that removes the majority requires a distinct prior handoff or an independent authority before work can continue.
