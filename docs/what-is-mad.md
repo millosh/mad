@@ -99,7 +99,7 @@ The limit of one attempt makes a difficult tradeoff visible. The winner spends t
 
 The lock works here because all processes share a trusted host and filesystem. Two machines isolated by a network failure might each see a locally available resource. To admit exclusive writes across that boundary, the resource itself needs a way to reject an obsolete owner, or the system needs another enforceable guarantee of exclusivity. Without one, affected writes must wait.
 
-The [two-host experiment](../experiments/peer_pair.py) gives one surviving resource owner the final say over results. A replacement can finish the work while an earlier worker is still running. Its late result is rejected by generation. If the resource owner also fails, this experiment cannot restore the store.
+The [two-host experiment](../experiments/peer_pair.py) gives one surviving resource owner the final say over results. A replacement can finish the work while an earlier worker is still running. Its late result is rejected by generation. That version cannot restore a lost store. The [three-guest experiment](recovery-contract.md) copies the queue, budgets, receipts and results to a majority before acknowledging a checkpoint. After the original guest and disk disappear, the two survivors recover that checkpoint. One surviving voter alone must wait.
 
 Even perfect ownership transfer leaves a second problem. In the [device experiment](../experiments/process_matrix.csv) the owner records its intent, performs a write and records a receipt. Kill it immediately before the write and the receiver gets zero bytes. Kill it immediately after a 256-byte write but before the receipt and the receiver gets 256. The successor sees the same unresolved intent in both cases.
 
@@ -129,7 +129,7 @@ A ceiling tells us how much work may run. It does not decide who goes next. The 
 
 In the live test, A had one share and B had two. A split its share equally between x and y. B served only z. Out of 60 equal-sized UDP datagrams, x and y each sent 10 and z sent 40. With unequal packets, compare bytes. Our first implementation mishandled the instant between removing a packet and replenishing its queue. It advanced the returning client too far. Measuring the active set before removal corrected that error in the [twelve simulated cases](../experiments/fair_matrix.csv).
 
-The original scheduler persisted only meters. The [durable version](../experiments/durable.py) also restores queued work and relative service positions. When we restarted after every admission, the original policy allowed one client to win all 120 decisions. The durable version reproduced the uninterrupted sequence. A real GPU introduces a further complication because one long-running operation can delay a short one even when their eventual shares are correct.
+The original scheduler persisted only meters. The [durable version](../experiments/durable.py) also restores queued work and relative service positions. When we restarted after every admission, the original policy allowed one client to win all 120 decisions. The durable version reproduced the uninterrupted sequence. Across a reboot the scheduler preserves stored balances and gives no credit for the unmeasured gap. A separate checkpoint can preserve earned partial refill, even when the next packet is too large to send. A real GPU introduces a further complication because one long-running operation can delay a short one even when their eventual shares are correct.
 
 ## Human attention
 
@@ -150,7 +150,7 @@ The [driver study](driver-reuse.org) explores several ways to reuse existing wor
 Two experiments exercise different boundaries.
 
 - **NetBSD rump** supplies real networking code inside separate workers. On a private shared-memory link the [socket experiment](../experiments/socket_trial.py) moved 4,096 binary bytes over TCP, closed one direction and received a reply. It also exchanged connected UDP traffic. The application checks endpoints and invalidates handles. Existing connections do not migrate to a replacement worker.
-- **Genode on NOVA** ran a Linux USB serial driver in a guest under QEMU. Two boots attached an emulated FTDI device and delivered guest log output over the USB path. The separate UART capture matters because ordinary boot messages alone would leave the driver path untested. A [later guest](results.md) returned arbitrary binary payloads through the same USB device on three boots. Physical hardware remains untested.
+- **Genode on NOVA** ran a Linux USB serial driver in a guest under QEMU. Two boots attached an emulated FTDI device and delivered guest log output over the USB path. The separate UART capture matters because ordinary boot messages alone would leave the driver path untested. A [later guest](results.md) returned arbitrary binary payloads through the same USB device on three boots. A nested supervisor then replaced the serial driver inside the running guest. A fresh echo confirmed that the new instance could use the original USB connection. Physical hardware remains untested.
 
 These tests can evolve toward the same consumer contract. An application should be able to ask what operations a port supports, what happens on disconnect and which effects can be reconciled. It should learn about a weaker guarantee before it submits an operation that requires a stronger one.
 

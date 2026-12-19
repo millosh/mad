@@ -139,3 +139,43 @@ python3 genode_echo.py "$BUILD/var/run/mad_echo.iso"
 ```
 
 [Preparation](../experiments/genode_prepare.py) and [host harness](../experiments/genode_echo.py) use QEMU software emulation, no guest NIC and a private Unix socket for the emulated USB serial backend. A separate UART confirms attachment. Three fresh boots each returned a 21-byte challenge, bytes 0 through 255 and 1,024 random bytes exactly. The ISO SHA-256 was 18c96a20b138d6ba33f213bc7bacfcd6eda8f02824773cbc32b639f273cb9af5. These are sequential round trips. Concurrent full-duplex traffic, sustained throughput, hardware and hot unplug remain open.
+
+## 0.9 · Replication, guest loss, reboot and driver replacement
+
+See the [M0 recovery contract](recovery-contract.md) for the decision rules and assumptions. These runs took place in disposable guests on one physical host. No infrastructure machine was powered off.
+
+### Remove the host that owned the original queue
+
+Three Linux guests had independent ext4 disks and two private links implemented with socket pairs. A and B chose a checkpoint. The [host harness](../experiments/vm_trial.py) then killed A and unlinked its disk. It never supplied application state to B or C. B detected the missing peer, tested that a lone vote failed, and recovered the accepted checkpoint with C, which initially had no votes. The [guest program](../experiments/vm_node.py) checked all prior results against their original dispatch receipts and continued the deterministic byte reversal workload.
+
+| Failure after | Restored counts x, y, z | Further results | Final counts | Guest B reboot |
+| ---: | --- | ---: | --- | --- |
+| 7 | 2, 1, 4 | 53 | 10, 10, 40 | Passed |
+| 29 | 5, 5, 19 | 31 | 10, 10, 40 | Passed |
+| 59 | 10, 10, 39 | 1 | 10, 10, 40 | Passed |
+
+B and C chose the 60-result snapshot. B rebooted its Linux kernel with its original disk, checked a changed boot ID, recovered the chosen snapshot with C and compared it to the local disk state. In all cases the next admission was x. The remaining parent credit went from 63,616 to 63,584 bytes, exactly one 32-byte debit. The pair chose a third snapshot including that admission. The workload uses a fixed scheduling tick for an exact comparison independent of emulation speed.
+
+The [three-voter implementation](../experiments/quorum.py) persists promises and values. A fixed successor initiates recovery. The fixture tests failure at checkpoint boundaries. Arbitrary multi-writer traffic, permanent loss of two voters, physical host independence, disk corruption, membership repair and externally visible non-idempotent effects remain outside this result.
+
+For replication use a disposable experiments directory on Debian 12 amd64 with a readable running kernel and its matching uncompressed modules. The lab used Linux 6.1.0-31-amd64, Python 3.11, BusyBox, cpio, gzip, kmod, e2fsprogs and QEMU 7.2.22 with software emulation. Run bash vm_build.sh and then python3 vm_trial.py without privileges. The [build script](../experiments/vm_build.sh) packages the local interpreter, libraries and kernel modules. Keep the initramfs local. Each run creates temporary guest disks and removes them. Use normal Python with assertions enabled.
+
+### Short uptimes can discard earned credit
+
+At 128 bytes per second a 32-byte packet takes 250 ms to fund from zero. The [simulation](../experiments/reboot_matrix.py) makes one final attempt per uptime and simulates a boot change before the next interval. When a rejected attempt leaves the old balance unchanged, twenty intervals of 100 ms admit zero packets. Calling Durable.checkpoint at the end of each interval records fractional refill and admits six packets in the same trace. Both policies admit twenty at 250 ms. These [14 rows](../experiments/reboot_matrix.csv) model boot changes. Only the separate three-guest trials rebooted a kernel.
+
+Run python3 reboot_matrix.py and python3 -m unittest -v from experiments. All 50 tests passed, including all nine ordered pairs of two-voter majorities, stale proposals, failed votes, boot transitions, partial refill and backward clock rejection. The earlier fairness and restart datasets regenerated unchanged.
+
+### Replace a Genode driver without rebooting the guest
+
+Start from the prepared Genode echo checkout in 0.8. [Generate the supervisor](../experiments/genode_swap.py) and run the [two-instance trial](../experiments/swap_trial.py).
+
+```sh
+python3 genode_swap.py "$GENODE"
+make -C "$BUILD" KERNEL=nova BOARD=pc run/mad_swap
+python3 swap_trial.py "$BUILD/var/run/mad_swap.iso"
+```
+
+The supervisor changes its configuration after 16 seconds. The same guest, original host socket, terminal crosslink and echo application remain. The two named instances use the same driver binary. A first attempt to send immediately at the second attachment timed out. The final fixture waits four seconds after that event before testing the path. The delay is an experimental setting, with no readiness guarantee.
+
+Three consecutive trials each observed one attachment per instance and exact echoes of 21, 256 and 1,024 bytes before replacement and 512, 256 and 1,024 bytes afterward. The guest ISO SHA-256 was 76ed9f8ebf9a33a8ad008c005d3ede42da5544bbaa9fcc75d8c6c13b2ec638aa. This is a scheduled replacement with an idle interval, using an emulated FTDI device. The experiment does not measure recovery after an unexpected driver crash or loss of in-flight bytes.

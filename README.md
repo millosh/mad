@@ -6,7 +6,7 @@ MAD is an experimental design for a mesh of services that can run on different o
 
 [**What is MAD?**](docs/what-is-mad.md) covers the architecture, a worked recovery example and the limits of the experiments.
 
-[Draft design and implementation plan](docs/concept.org) · [Experiment notes](docs/results.md) · [Driver reuse study](docs/driver-reuse.org)
+[Draft design and implementation plan](docs/concept.org) · [Experiment notes](docs/results.md) · [Recovery contract](docs/recovery-contract.md) · [Driver reuse study](docs/driver-reuse.org)
 
 ## A module in five parts
 

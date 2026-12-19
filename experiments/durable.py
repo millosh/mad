@@ -2,6 +2,8 @@
 import base64
 import json
 import sqlite3
+import time
+from budget import BOOT, S
 from fractions import Fraction
 
 from fair import Fair
@@ -57,11 +59,44 @@ class Durable:
                 reply = json.loads(old[1])
             else:
                 q = self.restore()
+                # A different boot has an unrelated monotonic epoch. Carry
+                # balances unchanged and earn no refill for unobserved time.
+                if not args and BOOT != 'test':
+                    if now is None:
+                        now = time.monotonic_ns()
+                    self.db.execute("UPDATE buckets SET boot=?,tick=? WHERE boot<>?",
+                                    (BOOT, now, BOOT))
                 reply = q.enqueue(*args) if args else q._pop(now)
                 self.db.execute("UPDATE scheduler SET state=? WHERE id=1", (self.dump(q),))
                 self.db.execute("INSERT INTO receipts VALUES(?,?,?)", (op, encoded, json.dumps(reply)))
             self.db.commit()
             return reply
+        except BaseException:
+            self.db.rollback()
+            raise
+
+    def checkpoint(self, now=None):
+        """Persist earned refill, even if no packet fits. Never credit a boot gap."""
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            if now is None:
+                now = time.monotonic_ns()
+            q = self.restore()
+            policies = {'root': q.root}
+            for leaf in q.leaves:
+                policies.update(q.path(leaf))
+            rows = self.db.execute("SELECT scope,kind,boot,tick,credit FROM buckets").fetchall()
+            for scope, kind, boot, tick, credit in rows:
+                if boot == BOOT:
+                    if now < tick:
+                        raise ValueError("clock regression")
+                    rate, burst = policies[scope][kind]
+                    credit = min(burst*S, credit + rate*(now-tick))
+                elif BOOT == 'test':
+                    raise ValueError("unknown boot")
+                self.db.execute("UPDATE buckets SET credit=?,boot=?,tick=? WHERE scope=? AND kind=?",
+                                (credit, BOOT, now, scope, kind))
+            self.db.commit()
         except BaseException:
             self.db.rollback()
             raise
