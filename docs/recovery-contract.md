@@ -181,3 +181,19 @@ Timeouts are observations of reachability. The grant and its limits remain ident
 ### Attention is a separate capacity
 
 Distinguish a report, a queued prompt, a review consuming one unit of attention, and a decision releasing work. One decision can release a group. The simulation key contains the incident tick, group, action and authority epoch. It assumes one recipient and identical requested outcomes within a key. A real implementation needs to preserve conflicting accounts, affected parties and new evidence. Inbox merging assumes a common reachable decision interface, even when groups cannot coordinate directly. It grants no additional authority.
+
+## 0.16 · When is there enough evidence?
+
+### Reports and decisions
+
+The [review inbox](../experiments/evidence16.py) scopes a decision to one trust root, incident, affected group, action and authority epoch. Two witnesses and an operator hold separate keys. Each witness signs an immutable final report containing its vote and a short explanation. Exact retries add nothing. Different signed accounts remain visible, including two different accounts from the same witness.
+
+The operator signs a digest of the entire ordered view and a decision. Under a database write lock the inbox recomputes that view. Approval requires both expected witnesses, one report each, and two clear votes. A hold can be signed sooner. A stale view, conflicting decision, missing report, objection or inconsistent witness cannot authorize a restart. If new contradictory evidence arrives after approval, the old decision remains recorded and status changes to review required. A new scope is needed to decide again.
+
+This component records decisions only. It cannot retract an effect already performed. The model assumes a provisioned witness set, immutable final reports and a trusted local database. A real actuator would need its own atomic check and fencing. Missing reports are meaningful when the party has a veto. For interchangeable discovery candidates a missing reply need not block another compatible response.
+
+### Transfer interruption
+
+B saves the complete endorsed package before acknowledging A. C commits the package and its receipt data together. A signed staging receipt binds C, the root and the package digest. B records confirmation only after verification. If C dies before commit, it holds replay until it receives the package again. If C dies after commit, its next process can confirm the same durable package without treating it as a new grant. A conflicting package cannot replace the journaled one.
+
+The [fault harness](../experiments/site16.py) drives a fixed sequence of restarts and assumes that B's disk survives. The sender retains its outbox. Losing both that disk and the last source before C commits still loses the continuation. The experiment addresses pure repeatable computation. Neither a missing acknowledgement nor a retry establishes exactly-once external execution.

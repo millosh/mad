@@ -471,3 +471,38 @@ python3 site_setup.py "$IP_A" "$IP_B" "$IP_C" "$PORT"
 ```
 
 Transfer only each host's corresponding directory over a private channel. Within those directories launch python3 site15.py A, python3 site15.py B and python3 site15.py C on the respective hosts within 135 seconds. B must reach A and C must reach B. Allow C to check both endpoints. Check for successful exits on all three hosts and the remote replay line. Discard the test directories and keys. See the [implementation](../experiments/site15.py) and [limits](recovery-contract.md).
+
+## 0.16 · Delayed objections and interrupted recovery
+
+### How much evidence reaches the reviewer?
+
+The [simulation](../experiments/conflict16.py) replays [432 cases](../experiments/conflict16.csv) twice. One, ten or 100 groups each face a restart decision at ticks 6, 16 and 30. The first witness always reports clear. The second arrives 0, 2, 8 or 12 ticks later and objects on every second, fifth or tenth incident, starting with incident zero. This deliberately asymmetric order tests a late veto. Each decision expires at age 12 before service. Reports arriving earlier in a tick are visible to reviewers in that tick. The reviewer is absent on ticks 6 through 13 and can then inspect one, two or four items per tick. A modeled unsafe approval means that the final pair contains an objection.
+
+Ten groups, capacity two, lag two and one objection in five give 30 decisions and six objections.
+
+| Policy | Reviews | Safe approvals | Unsafe approvals | Explicit holds | Unresolved |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Keep only the first report | 28 | 22 | 6 | 0 | 2 |
+| Review all reports visible when served | 28 | 22 | 1 | 5 | 2 |
+| Wait for both reports, review together | 28 | 22 | 0 | 6 | 2 |
+| Review separately, require both | 48 | 16 | 0 | 4 | 10 |
+
+The first policy produced unsafe approvals in 108 of 108 configurations. The visible policy did so in 69. Both policies requiring complete evidence had zero under these assumptions. At lag 12, waiting for a complete pair left all decisions unresolved. An expired request is never counted as an explicit hold.
+
+A [second control](../experiments/phase16.csv) rotates the objection position through all five offsets at the same ten groups and two-tick delay. With the visible policy, increasing capacity from two to four raised unsafe approvals from 4 to 14 across five traces. Both totals refer to 30 objections. Waiting for both reports gave zero at both capacities. Reviews have equal synthetic cost even when they cover two reports. These are counts of model decisions, with no measurements of actual people or live restarts.
+
+### Interrupted cross-site transfer
+
+On three hosts across two sites, the receiver exited inside an uncommitted SQLite transaction. The sender also exited, leaving its outbox on disk. On restart, the receiver observed no committed package and held replay. The sender retransmitted. The receiver committed and exited again before sending a receipt. The next attempt recovered that package and returned a signed receipt. Both endpoints recorded the same package digest.
+
+Two fresh replay processes restored 29 outputs and independently reached 60 with counts (10, 10, 40). Both held a new minority write. The two output digests matched 1faa45b2190b2bb4bd597aca7f17ecfaa2b9bcf0e6d48a409e00b26c7ff52be6 in this run. Inputs are random. Only the test processes were interrupted. The harness deliberately starts their successors.
+
+### Reproduction
+
+Run python3 -m unittest -q and python3 conflict16.py from experiments with Python 3.11 or newer, assertions enabled and OpenSSL 3. For the three-host run use a fresh private copy of the 0.15 setup above, substituting site16.py for site15.py in the three launch commands. Keep site_setup.py as the preparation command. Child exit codes 71, 72 and 73 are injected interruptions. All three parent programs must finish successfully. Remove the temporary lab directories afterward.
+
+All 89 unit tests passed. The signed inbox tests include stale displays, contradictory accounts, changed epochs, repeated submissions, a changed receipt target package and a later objection that invalidates the current approval status.
+
+### A missing discovery candidate
+
+The [partial discovery trial](../experiments/partial_trial.py) uses the same 0.15 guest preparation. Run bash dual_build.sh and python3 partial_trial.py in a fresh disposable checkout. This variant accepts the first verified compatible offer per required path. In two runs the harness terminated E together with either B or D after initial service. The surviving route returned 121 using the cached binding. After clearing the buyer cache, a fresh query negotiated mode 0 and returned 134 in both runs. The two surviving routes were D and B respectively. This test addresses loss of an optional candidate and one relay, with C continuously available on the same physical host.

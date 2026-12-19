@@ -28,7 +28,7 @@ def set_link(path,up):
                     break
 
 
-def trial(folder, lost, split=False, market=False, dual=False):
+def trial(folder, lost, split=False, market=False, dual=False, partial=False):
     monitor=Path(folder)/'control'
     wires={k:[] for k in 'ABCDE'}
     for a,b in (('AB','AD','BC','DC','BE','DE') if dual else LINKS):
@@ -53,7 +53,7 @@ def trial(folder, lost, split=False, market=False, dual=False):
                     '-m','320','-monitor','none','-serial','file:'+str(logs[key]),
                     '-kernel','/boot/vmlinuz-'+os.uname().release,'-initrd',('route'+key+'.gz' if market or dual else 'domain.cpio.gz'),
                     '-drive',f'file={disk},format=raw,if=virtio',
-                    '-append','console=ttyS0 quiet random.trust_cpu=on role='+key]
+                    '-append','console=ttyS0 quiet random.trust_cpu=on role='+key+(' partial=1' if partial else '')]
             if split and key=='E':
                 args+=['-qmp',f'unix:{monitor},server=on,wait=off']
             for i, link in enumerate(links):
@@ -64,6 +64,9 @@ def trial(folder, lost, split=False, market=False, dual=False):
                 link.close()
         if dual:
             wait('A','BOTH PATHS')
+            if partial:
+                guests['E'].kill()
+                guests['E'].wait()
             guests[dual].kill()
             guests[dual].wait()
             wait('A','FRESH BINDING')

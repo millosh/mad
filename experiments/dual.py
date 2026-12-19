@@ -66,13 +66,24 @@ def serve(root,role,via,msg):
     return issue(root,'key.pem',role,'result',[digest(msg),result])
 
 
-def buyer(sock,root,peers):
+def bindings(answers):
+    # Keep the first compatible response per path. Negative replies never gate progress.
+    ready={}
+    for (path,_),binding in answers.items():
+        if binding[2] is not None:
+            ready.setdefault(path,binding)
+    return ready
+
+
+def buyer(sock,root,peers,partial=False):
     def ask(paths,want,required):
         query=issue(root,'key.pem','A','query',[secrets.token_hex(16),paths,want])
         answers={}
         for _ in range(10):
             for path in paths:
-                if any((path,s) not in answers for s in 'CE'):
+                missing=(path not in bindings(answers) if partial else
+                         any((path,s) not in answers for s in 'CE'))
+                if missing:
                     sock.sendto(canonical(query),peers[path])
             until=time.monotonic()+3
             while time.monotonic()<until:
@@ -89,6 +100,11 @@ def buyer(sock,root,peers):
                     site,choice=validate(root,query,offer,path)
                     answers[path,site]=(query,offer,choice)
                 except (ValueError,TypeError,KeyError,IndexError):
+                    continue
+                if partial:
+                    ready=bindings(answers)
+                    if len(ready)>=required:
+                        return ready
                     continue
                 ready=[p for p in paths if all((p,s) in answers for s in 'CE')]
                 if len(ready)>=required:
@@ -110,7 +126,7 @@ def buyer(sock,root,peers):
             reply=json.loads(raw)
             if reply[0][2]!='result':
                 continue
-            ref,result=check(root,reply,'C','result')
+            ref,result=check(root,reply,offer[0][1],'result')
             require(ref==digest(msg) and result==(13*x+17)%256)
             return result
         raise TimeoutError('use')
@@ -154,7 +170,7 @@ def run():
     sock.setsockopt(socket.SOL_SOCKET,socket.SO_BROADCAST,1)
     sock.bind(('',PORT))
     if role=='A':
-        buyer(sock,root,peers)
+        buyer(sock,root,peers,'partial=1' in Path('/proc/cmdline').read_text())
         time.sleep(120)
         return
     print('ready',role)
