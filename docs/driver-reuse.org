@@ -1,0 +1,218 @@
+* MAD GRAND DESIGN — Reusing drivers and virtualizing resources
+:PROPERTIES:
+:ID: MAD-GRAND-DESIGN-DRIVERS-20261219-004
+:TRACK: mad.grand.design
+:STATUS: Experimental architecture decision
+:END:
+
+** Recommendation
+Keep the original driver in its supported environment for the first working
+service. Treat the service interface, host implementation and physical resource
+as three separately replaceable things. Prototype NetBSD rump networking first
+to qualify a componentized kernel service. Use Genode USB serial as the first
+Linux source-reuse study. Compare each with its closest hosted equivalent.
+A virtual network interface and a USB byte stream test different contracts.
+
+** Where the hypervisor fits
+MAD can play the hypervisor role at multiple levels. It can present a private
+resource view to a module, implement the host interface expected by a rump
+kernel, or arrange for a machine monitor to run a guest OS. Each level has
+different obligations. The proof for one does not establish the next.
+
+| Consumer sees | Provider supplies | Runtime enforcement | Evidence |
+|---------------+-------------------+---------------------+----------|
+| Byte endpoint | Channel to PTY mapping | Local owner and Linux | Tested here |
+| NetBSD kernel component | rumpuser ABI | Compatible host and runtime | Documented [N1–N3] |
+| Linux driver source | Selected kernel facilities | Genode component and platform services | Documented [G1–G5] |
+| Virtual computer | vCPUs, memory, interrupts and devices | VM monitor and hardware or emulator | Proposed |
+
+A module can play both roles. A guest can consume virtual memory while
+providing virtual disks. In the mesh each layer controls only the resources
+it actually holds. The same physical allocation must not be counted as free
+at both layers. A client can delegate a subset of an entitlement, never its
+provider's other clients. Device access is an ongoing obligation. Bootstrap
+code can disappear only after transferring mappings, queues, event handling
+and revocation duties to resident providers.
+
+For a binding record the logical service, provider incarnation, backend
+identity, allocation, sharing policy, failure domain, reset scope and evidence
+for the last completed operation. Treat the shared backend as one failure
+domain even when it presents hundreds of virtual devices. For each exclusive
+operation require at most one current authority at the actual resource.
+A software generation number helps only if the boundary capable of causing
+the effect checks it or the previous owner has actually lost access.
+
+* NetBSD rump kernels
+** What is reused
+The build assembles kernel-quality NetBSD components into a library image.
+A base plus selected modules supplies only the chosen facilities. Distinct
+images can have independent networking and filesystem namespaces. Linking
+the image directly into an application saves one IPC boundary but shares its
+failure domain. A separate rump_server gives a better match for MAD recovery
+tests and independent restart. Dynamic loading depends on the host and build.
+This is not a universal loader for BSD binaries. [N1, N2]
+
+The lower interface, rumpuser, is unusually relevant. NetBSD itself calls
+the implementation a hypervisor. It provides C calls into a host for memory,
+threads, synchronization, time and external I/O. The two sides need compatible
+calling conventions and data representation. Start with the supplied POSIX
+host implementation. Replacing that layer with MAD providers later would be
+a concrete way to implement a kernel-component hypervisor without a guest
+CPU emulator. It would still require conforming runtime code. [N3]
+
+A blocking host call must give up the rump scheduling context as required
+and restore it on return. Otherwise one slow provider can stall other work
+including timing events. MAD implication: never retain the only execution
+slot needed by a downstream service while waiting for that same service.
+Test with one virtual CPU, a delayed completion and an unrelated timer.
+Measure forward progress and maximum delay, not just eventual success.
+
+** The integration boundary
+1. A trusted launcher selects component versions and creates a private
+   endpoint. The owner retains only its service-specific access.
+2. One adapter speaks to the rump server. Expose typed operations to clients.
+   Never offer general remote system calls as a routine device capability.
+3. The documented rump_sp client model grants root credentials inside the
+   rump server to connecting clients. Keep that socket private. These rights
+   are distinct from host root. Limit the host account independently. [N4]
+4. Each connection creates process context. A reconnect may lose descriptors.
+   Change the provider incarnation, reconstruct bindings and revalidate
+   outstanding effects. Reopening a connection cannot settle a write. [N5]
+5. ETFS can expose host paths inside the rump namespace, including directory
+   trees. For a storage trial use a single disposable image, limited by the
+   host's permissions and exposed extent. Do not share a live disk between
+   writers or assume that a private namespace confines imported paths. [N6]
+
+** First experiment — two private network stacks
+rump_smoke.sh adapts the NetBSD test pattern [N7]. Run only in a disposable
+NetBSD environment containing the corresponding networking libraries.
+Two local rump servers attach shmif interfaces to a private file-backed bus.
+The test uses documentation addresses and has no bridge to a physical NIC.
+Pass requires reachability in both directions and clean halt. A syntax check
+and the Linux skip path were verified here. No NetBSD execution is claimed.
+
+Next extend the test to separate buses with reused IPs. Require isolation,
+restart one server, confirm the other retains its state, reject stale handles,
+then restore the lost configuration from a manifest. Test a missing component,
+a missing bus and a stopped provider separately. Record the server build,
+library list, peer-visible operations, namespace changes and recovery time.
+This test qualifies a virtual network implementation. PCI devices would
+add bus access, IRQ delivery, DMA mapping, firmware and controlled reset.
+The NetBSD PCI project page identifies why those are separate concerns [N8].
+It is a project description, not a current hardware compatibility matrix.
+
+* Genode Linux device-driver environment
+** What has to move with a driver
+The reusable unit is selected Linux source plus a configuration, dependencies
+and a component-specific adaptation layer. Rebuilding against the pinned
+source tree is central. The fact that the driver text may remain unchanged
+does not remove maintenance of the emulation environment. [G1–G4]
+
+| Layer | Role | MAD analogue |
+|-------+------+--------------|
+| Genode component and sessions | Service routing, platform access | Communication and delegated handles |
+| lx_kit | Runtime mechanisms such as task scheduling | Resident execution facilities |
+| lx_emul | Linux-facing functions and startup sequencing | Internal translation and runtime |
+| Original driver and subsystem | Kernel service logic | Core |
+| genode_c_api and lx_user | Bridge service calls and kernel code | External translation |
+| Component configuration | Selection of resources and routes | Behavior and authority policy |
+
+Treat this as a conceptual mapping. Linux may spread a single operation
+over probe, callbacks, deferred work and teardown. Porting only the normal
+read/write path leaves reset and cancellation unqualified.
+
+** Engineering sequence
+1. Pin Genode revision, architecture, Linux source and configuration. Inventory
+   imported objects, generated headers, configuration options, firmware and
+   licensing per artifact. Preserve the working build before any update.
+2. Record initialization order. Genode's tooling extracts initcall order;
+   an unordered set of available symbols is insufficient for boot. [G1]
+3. Classify references into real Linux code, shared runtime facilities,
+   driver-specific adapters and unimplemented calls. Genode describes
+   generated dummy functions that emit diagnostics and stop [G2]. A clean
+   link is weak evidence. Record any reached dummy as a failed qualification.
+4. Route the narrowly scoped session required by the driver. Exercise probe,
+   normal I/O, capacity limits, cancellation, unplug, reprobe and shutdown.
+   For hardware-facing components include interrupt masking, mapping bounds,
+   DMA cache coherence, reset and revocation before resource reuse. [G3]
+5. Repeat on update. Genode 26.02 reports the virt_linux move to 6.18.5,
+   with version guards during the transition. Release 26.05 reports the
+   PC update to 6.18.19 and initial MSI/MSI-X support. The Intel BE201
+   example required explicit MSI-X. Therefore track interrupt mode and the
+   specific component separately from the Linux release number. [G4, G5]
+
+** First experiment — USB serial
+Genode 25.11 describes usb_serial as a client of both USB and Terminal
+sessions. The distinction matters. Offer a Terminal service through a MAD
+adapter and connect usb_serial to it and the selected USB session. Do not
+design the adapter assuming usb_serial is the Terminal server. Start from
+usb_serial.run and usb_serial_bash.run in the selected release. Check the
+component source and actual adapter ID. FT232 and CP210x are candidate
+families mentioned by Genode. No hardware was selected or attached here. [G6]
+
+Use a dedicated loopback fixture with a deterministic peer. Compare 1, 64
+and 256 byte sequences to the hosted PTY baseline. Separate acceptance by
+the local queue, device completion and independent loopback verification.
+Test partial transfers, disconnect during a write, loss of a receipt,
+two competing clients, delayed readers and replug with a different device.
+Change generation on rebind. Do not infer physical identity from a recycled
+port name. A real serial protocol must explicitly accept multiplex framing.
+Raw serial peers cannot interpret the v0.4 virtual channel header.
+
+Begin above the USB host controller. This avoids needing a new PCI controller
+port in the first trial. The trusted USB service and controller dependencies
+still exist. A later direct port needs separate evidence for DMA and IRQ
+containment. A crash of a user process cannot prove that hardware stopped.
+
+* Evidence, limits and decisions
+The Linux suite runs independent owner interpreters and a separate client.
+It verifies a second cooperating owner cannot take the same PTY and a peer
+owner remains available after another is killed. A readiness socket closes
+without ending service. All clients closing permits exit. This is a hosted
+process experiment. The harness retains the master and the host kernel.
+
+| Stop point | Bytes from first write | Restart result | Next operation |
+|------------+------------------------+----------------+----------------|
+| After intent, before write | Zero | Unknown | Hold |
+| After write, before commit | Entire test payload | Unknown | Hold |
+| After commit, before receipt | Entire test payload | Sent | Allowed |
+| After acknowledgement | Entire test payload | Sent | Allowed |
+
+Both ambiguous cases leave the same durable evidence. No log-only algorithm
+can distinguish them in this protocol. Prefer device-side request identifiers,
+readback or an idempotent effect. Without one, reconcile once per incident,
+including what is known and what remains uncertain. A human cannot reconstruct
+missing evidence by guessing. Protect unrelated devices from that hold.
+
+Two virtual outputs also share a single PTY. Owner-assigned framing keeps
+their payloads separate. This proves local multiplexing with a cooperating
+receiver, not isolation of mutually hostile guests. For now an unresolved
+operation stops the entire physical stream because framing may be incomplete.
+
+** Decision gates
+- Keep hosted ownership as the working reference. Next bind the durable
+  receipt key to stable principal and device identity, then test restart with
+  endpoint reassignment. Separate authentication from request IDs.
+- Use rump first for software-defined networking or storage. Measure startup,
+  resident memory, process failure containment and operator decisions.
+- Use Genode first for selected Linux driver reuse. Measure code that requires
+  maintenance, unsupported runtime paths, device events and upgrade effort.
+- Add a full VM backend only when a service needs an intact guest environment.
+  Define vCPU scheduling, memory mappings, I/O, interrupts and teardown as
+  explicit obligations. Avoid requiring this path for smaller modules.
+
+* Primary references
+- N1 [[https://man.netbsd.org/rumpkernel.7][rumpkernel(7)]] — composition and namespaces.
+- N2 [[https://man.netbsd.org/NetBSD-11.0/rump_server.1][rump_server(1)]] — server assembly.
+- N3 [[https://man.netbsd.org/rumpuser.3][rumpuser(3)]] — host ABI and scheduling.
+- N4 [[https://man.netbsd.org/rump_sp.7][rump_sp(7)]] — client access model.
+- N5 [[https://man.netbsd.org/rumpclient.3][rumpclient(3)]] — reconnect semantics.
+- N6 [[https://man.netbsd.org/rump_etfs.3][rump_etfs(3)]] — host mappings.
+- N7 [[https://www.netbsd.org/gallery/presentations/ozaki-r/2017_BSDCan/BSDCan2017-ozaki-nakahara.pdf][Writing Tests Using Rump Kernels]] — two-stack fixture.
+- N8 [[https://wiki.netbsd.org/projects/project/userland_pci/][NetBSD userland PCI project]] — physical device requirements.
+- G1 [[https://genode.org/documentation/release-notes/21.08][Genode 21.08]] — DDE architecture.
+- G2 [[https://www.genodians.org/skalk/2021-04-08-dde-linux-experiments-1][Generating dummy definitions]] — unsupported paths.
+- G3 [[https://genodians.org/nfeske/2021-09-03-pine-fun-networking][Pine fun networking]] — concrete port.
+- G4 [[https://genode.org/documentation/release-notes/26.02][Genode 26.02]] — virt_linux baseline.
+- G5 [[https://genode.org/documentation/release-notes/26.05][Genode 26.05]] — PC migration and interrupt modes.
+- G6 [[https://genode.org/documentation/release-notes/25.11][Genode 25.11]] — USB serial routes and adapter families.

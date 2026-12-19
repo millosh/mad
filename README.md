@@ -1,1 +1,35 @@
-# mad
+# MAD
+
+Can a program start a successor, hand over useful work and disappear? Can a surviving peer restore that service after both the program and its launcher are gone?
+
+MAD is an experimental design for a mesh of services that can run on different operating systems. A module may wrap an existing driver, compose other modules, or implement its own service. A consumer asks for a capability. The provider decides what it can do within its authority and resources.
+
+[Draft design and implementation plan](docs/concept.org) · [Experiment notes](docs/results.md) · [Driver reuse study](docs/driver-reuse.org)
+
+## A module in five parts
+
+| Part | Responsibility |
+| --- | --- |
+| Plankkernel | Start an instance, transfer responsibility and exit |
+| Communication | Exchange messages with peers |
+| Translation | Validate requests and map representations |
+| Core | Perform the service |
+| Behavior | Decide when to act, delegate, scale or retire |
+
+A single implementation can combine these responsibilities. The bootstrap step can end because persistent duties have identifiable owners. For example, a virtual serial port still needs an owner to enforce its quota and forward bytes.
+
+## Questions we test
+
+* Does a replacement inherit the service identity without inheriting obsolete authority?
+* Can a peer distinguish a lost reply from a lost operation?
+* Does a popular service starve its neighbors?
+* Can ten reports of a single incident result in one human decision?
+* Can the complete service start again after every running process stops?
+
+## Status
+
+These are laboratory prototypes. The draft includes goals that have not been implemented. Each result should identify its workload, evidence and limits. Use disposable test resources.
+
+## License
+
+Original MAD material in this repository is dedicated to the public domain under [CC0 1.0 Universal](LICENSE). External research, operating systems, toolchains and drivers retain their respective licenses.

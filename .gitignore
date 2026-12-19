@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.db*
+experiments/rump/
+experiments/net6
+*.log
+*failure.json

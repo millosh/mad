@@ -1,0 +1,350 @@
+* MAD GRAND DESIGN — Architecture and implementation plan
+:PROPERTIES:
+:ID: MAD-GRAND-DESIGN-20261219-001
+:TRACK: mad.grand.design
+:VERSION: 0.1
+:DATE: 2026-12-19
+:STATUS: Draft for prototyping
+:END:
+
+The first release should answer one question. Can a peer create a successor,
+hand over a useful service and disappear, while the successor continues to
+work and can repeat the operation without a central dispatcher?
+
+A second, independent test asks whether the service can be rebuilt after
+every process stops. Passing the first test says little about the second.
+
+** Design commitments
+- A module can provide and consume services. A group can expose the same
+  interface as a single module. The caller need not know its internal topology.
+- Peers have equal architectural standing. Authority varies by instance,
+  resource and host. Creating an instance confers no supervisory rights.
+- Every module specifies its own plankkernel. The code can be shared or
+  supplied by its environment. Its active initialization ends after handoff.
+- No mandatory VM, common implementation language, permanent dispatcher,
+  global catalogue or universally privileged first module.
+- Human attention, decisions and recovery effort count alongside machine
+  resources. A person's consent and authority cannot be purchased with a budget.
+
+The schemas, policies, test thresholds and implementation order below are
+proposals. This document grants no access and makes no change to deployed MAD.
+
+* Module contract
+** Definition, instance and history
+Write D = (id, version, P, C, T, K, B, provides, requires, state_schema).
+Each version is immutable. An implementation targets a particular environment.
+A compatible replacement must pass the same observable contract tests.
+
+| Part | Owns | Example for an inference provider |
+|------+-------+-----------------------------------|
+| P  Plankkernel | Start, bind, hand off, release | Load an approved engine and bind endpoints |
+| C  Communication | Delivery and peer connections | Receive a stream and propagate cancellation |
+| T  Translation | Representation and validation | Convert request text to model inputs |
+| K  Core | Domain operation | Generate tokens |
+| B  Behavior | Decisions about action and lifecycle | Queue, decline, request capacity or retire |
+
+These are responsibilities. A small core may implement behavior directly.
+A module can also delegate any responsibility to a peer. An identity
+translation is valid. A local timeout must still work if a behavior peer fails.
+
+Write I = (instance_id, D_ref, host, state, grants, budget, endpoints, phase).
+Lineage records the originating instance, creation request and definition
+version. A new instance receives a fresh ID even when restoring the same
+logical service. A service name is neither an endpoint nor permission to use it.
+
+** Bootstrap and disappearance
+Each supported environment supplies a way to execute the first instruction.
+P declares alternatives for obtaining its code, startup inputs and resources.
+Separate startup requirements from ongoing requirements and recovery data.
+
+| Profile | Entry | What remains after P exits |
+|---------+-------+----------------------------|
+| Hosted native | OS starts executable | OS, workers and their owned handles |
+| Managed | Browser, Android app or optional VM invokes entry | Host lifecycle, granted APIs and runtime |
+| Bare hardware | Firmware loads P as bootloader, or GRUB loads P | Resident execution, memory, interrupts and protection mechanisms |
+
+A browser module may rely on a host event to wake it. A bare-metal module
+must explicitly support the hardware it boots. Neither property is universal.
+
+1. Resolve a compatible definition and check required authority locally.
+2. Reserve bounded resources at their owners. Give the attempt a unique ID.
+3. Instantiate with selected state and explicitly delegated handles.
+4. Obtain a readiness receipt after a real service probe. Verify that the
+   new peer owns its endpoints, execution context and remaining resources.
+5. Commit routing or ownership, then release temporary handles and exit P.
+6. On failure before commit, reclaim reservations and retain the incumbent.
+   After an ambiguous commit, reconcile by attempt ID before retrying.
+
+The parent may remain active. Its later exit must not revoke a successor's
+independently issued grants. A grant explicitly tied to the parent cannot
+support independent succession. No listener, scheduler or allocator may
+secretly depend on the departed bootstrap task.
+
+** Reproduction and authority
+| Operation | Definition | Transfer rule |
+|-----------+------------+---------------|
+| Spawn | Same | Fresh state |
+| Clone | Same | Approved snapshot fields only |
+| Replicate | Same | Explicit synchronization and conflict policy |
+| Differentiate | Approved variant | Validated configuration or state conversion |
+| Migrate | Compatible build | Checkpoint, restore, cut over and drain source |
+| Reconstruct | Compatible service | Verified durable state and declared bootstrap set |
+
+Start with local stateless spawn. Do not copy credentials, live sockets,
+pending side effects or hardware ownership as ordinary data. For an exclusive
+writer, the resource owner must reject older ownership generations after
+cutover. If ownership is uncertain, pause writes. A timeout is not evidence
+that the old writer stopped.
+
+** Communication without a central process
+The bootstrap input can be a single peer handle. Known peers exchange
+capability offers with interface versions, limits, location and expiry.
+A caller first tries a compatible verified offer, then bounded peer referrals.
+Use a request ID, hop limit, deadline and duplicate suppression. A stale hint
+can trigger rediscovery. Discovery never grants access. Existing bindings
+must work during loss of discovery until their actual authority expires.
+
+A proposed local test exchange uses one message per line of JSON.
+Transport identifies the caller independently. The example uses mock data.
+
+#+begin_src json
+{"id":"q17","operation":"invoke","service":"text.echo","version":1,"remaining_ms":500,"input":"abc"}
+{"id":"q17","status":"ok","output":"abc","instance":"worker2"}
+#+end_src
+
+A provider can also return unsupported, denied, busy, expired or failed.
+A translator must preserve the request ID, deadline and access restrictions.
+Retries share the original deadline. Side effects require durable outcome
+tracking or explicit reconciliation. Never assume exactly-once delivery.
+
+* Behavior and resource accounting
+** Decisions
+First reject actions outside authority, safety, privacy and correctness
+constraints. Then compare feasible actions on service continuity, deadline,
+machine cost and human effort. Prefer an action that improves one dimension
+without worsening another. Use explicit owner preferences for tradeoffs.
+If no acceptable action exists, preserve a safe state and explain the conflict.
+
+For every exclusive capacity k on resource owner h, enforce
+
+  sum(active allocations + pending reservations) <= allocatable capacity(h,k).
+
+Count shared memory once at its owner. Track CPU time and bandwidth over
+declared windows. Splitting a budget subtracts from the parent's remaining
+allocation. During disconnection use only existing local allocations.
+
+Example behavior for the simulator, with tunable thresholds
+- Request one worker after three consecutive overloaded intervals if capacity
+  exists. Count pending starts. Wait through a cooldown before another change.
+- Retire one idle worker after ten quiet intervals only if service and
+  independent recovery requirements remain satisfied.
+- Protect recovery, monitoring and backups during prolonged low demand.
+- If the GPU is saturated, queue, batch or decline. Cloning a GPU client
+  cannot increase the device's capacity.
+
+** Human cognitive energy
+Track effort per person and per task across the full request chain. Ten
+clones seeing one problem must not independently interrupt the same person.
+
+| Observable | Suggested record |
+|------------+------------------|
+| Active involvement | Estimated minutes as a range, actual only when known |
+| Interruption | Count and whether immediate contact was necessary |
+| Context recovery | Prior evidence or decisions the person must reconstruct |
+| Decision effort | Routine, technical or consequential, plus uncertainty |
+| Purpose | Chosen creative work, necessary judgment or avoidable overhead |
+| Recovery dependency | Required person or role, deadline and safe fallback |
+
+These are proxies. Do not infer fatigue or emotional state from response
+times. Unknown effort stays unknown. Waiting for a reply is elapsed service
+time. It is not automatically time spent by the person.
+
+For the same decision, reuse a valid scoped authorization, gather missing
+evidence, combine related requests and let one designated interface present
+the question. Use a stable decision ID across retries. A person can nominate
+multiple interfaces, with a shared receipt where available. Under partition,
+defer duplicate nonurgent questions. Record unavoidable duplicate urgent
+alerts and reconcile later. Silence never authorizes an action.
+
+Example — ten workers encounter the same unavailable storage volume.
+Continue unaffected work, collect the ten symptoms under one incident,
+run authorized diagnostics once and present one decision if needed. Include
+the consequence of waiting, recommended action and evidence. If an existing
+grant already covers the remedy, execute and verify it without another prompt.
+
+* Recovery model
+Define the target G as observable services plus required data freshness,
+authority and recovery time. Reinstalling the database without its required
+data fails G. Test live continuity and cold reconstruction independently.
+
+Each rule (A, x) means all capabilities in A suffice to produce x. Multiple
+rules for x express alternatives. Starting from surviving inputs S, repeatedly
+add x when A is contained in S until no change occurs. A bootstrap set succeeds
+when the resulting closure contains G. It is inclusion-minimal if removing
+any member breaks that property. A minimum-cost set requires an explicit
+cost function. More than one optimal set may exist.
+
+For each declared failure, remove affected hosts, routes, credentials,
+data copies and human roles before computing closure. Record the first
+unsatisfied prerequisites. A dependency cycle is fatal only when no reachable
+alternative can start it. Check a feasible schedule separately for resource
+contention, expiry, exclusive ownership and destructive state transitions.
+
+** Executable example
+This Python 3 block enumerates a small synthetic case. A and B can each
+provide an independent local seed. A catalogue can restart networking,
+but cannot create the first working network from nothing. The model assumes
+a reachable surviving host and no resource contention. The target is one
+stateless worker. Nothing here probes or alters a machine.
+
+#+begin_src python :results output
+from itertools import combinations
+
+hosts = "ABC"
+rules = [({"seed"}, "net"), ({"net"}, "catalog"),
+         ({"catalog"}, "net"), ({"catalog"}, "worker")]
+
+def closure(initial):
+    known = set(initial)
+    while True:
+        more = {x for needs, x in rules if needs <= known} - known
+        if not more:
+            return known
+        known.update(more)
+
+def evaluate(workers, seeds):
+    live, cold = [], []
+    for failed in hosts:
+        left = set(hosts) - {failed}
+        if left.intersection(workers):
+            live.append(failed)
+        initial = {"seed"} if left.intersection(seeds) else set()
+        if "worker" in closure(initial):
+            cold.append(failed)
+    return len(live), len(cold)
+
+for workers, seeds, expected in [
+        ("AAA", "A", (2, 2)), ("ABC", "A", (3, 2)),
+        ("ABC", "AB", (3, 3)), ("ABC", "", (3, 0))]:
+    result = evaluate(workers, seeds)
+    assert result == expected
+    print(workers, seeds or "none", *result)
+
+eligible = "AB"
+choices = [s for n in range(3) for s in combinations(eligible, n)
+           if evaluate("ABC", s)[1] == len(hosts)]
+assert choices == [("A", "B")]
+print("Minimum resilient seed placement:", *choices[0])
+#+end_src
+
+#+RESULTS:
+: AAA A 2 2
+: ABC A 3 2
+: ABC AB 3 3
+: ABC none 3 0
+: Minimum resilient seed placement: A B
+
+* Implementation backlog
+Stages are ordered by evidence required. The lead roles below are proposed
+areas of work. No handoffs, production changes or deployment are implied.
+GRAND DESIGN owns the interface and acceptance record across stages.
+
+** TODO M0 — Freeze a testable contract
+Lead areas — GRAND DESIGN and SYSTEMS. No prerequisites.
+- [ ] Create a versioned definition schema, request and outcome fixtures,
+  bootstrap rules and trace format. Use integer simulation ticks.
+- [ ] Define mock echo, queue, compute, decision and resource providers.
+- [ ] Implement a validator for unknown versions, missing alternatives,
+  malformed budgets, hidden cycles and incompatible state schemas.
+- [ ] Record fixture version, input, expected outcome and reason for each case.
+Exit when every valid fixture loads, invalid fixtures fail for their stated
+reason and the recovery example below the model reproduces its recorded output.
+
+** TODO M1 — Simulate population, failures and human dependencies
+Lead areas — Mathematics and SYSTEMS. Requires M0.
+Use a Python standard-library event queue ordered by tick and event ID.
+Compare fixed placement, centralized scaling and local peer decisions using
+identical demand, capacity and failures. Start with 10 simulated modules,
+then 100, 1000 and 10000 as measured simulator cost permits.
+- [ ] Replay steady demand, bursts, prolonged quiet, slow startup and GPU saturation.
+- [ ] Inject lost receipts, duplicate requests, a network split, one host loss,
+  unavailable operator, expiry and simultaneous scale requests.
+- [ ] Measure completed requests, p95 latency, denied actions, peak commitments,
+  worker churn, recovery time, distinct decisions and interruptions per incident.
+- [ ] Save failing event traces and deterministic replay tests.
+Exit with zero overspend, zero unauthorized actions, identical repeat traces,
+no second prompt for one decision in a connected mesh, and explicit reporting
+of unmet service goals. Compare cost and churn before selecting thresholds.
+
+** TODO M2 — Demonstrate a disappearing plankkernel on Linux
+Lead area — GRAND DESIGN prototype. Requires M0. Can proceed alongside M1.
+Use unprivileged native processes, local sockets and disposable test state.
+Keep a test observer outside the service path. Use the OS for resource limits.
+- [ ] Start a temporary launcher, client and echo provider A. Prove direct
+  communication after the launcher exits.
+- [ ] A requests B from the same definition. Confirm readiness, reconnect
+  the client directly, stop A and serve 100 distinct requests through B.
+- [ ] Have B repeat with C after A has exited. Compare process, endpoint
+  and descriptor inventories before and after each handoff.
+- [ ] Force failure before readiness and lose a commit receipt. Keep the
+  incumbent available or reconcile the prior commit without a second child.
+- [ ] Deny an over-budget start. Verify that retired instances release resources.
+Exit with correct replies, no surviving launcher dependency, no orphaned
+reservations, and evidence that C works after both ancestors exit.
+Rollback by stopping the test processes and deleting disposable state.
+
+** TODO M3 — Demonstrate useful decentralized recovery
+Lead areas — SYSTEMS and Exchange integration. Requires M1 and M2.
+- [ ] Use three isolated test hosts or VMs. Build a web request → mock
+  inference → capacity-limited compute path. Replace one provider with a
+  composite provider without changing the caller.
+- [ ] Remove discovery after binding. Kill each host in turn. Reboot the
+  survivors from durable inputs, including the deliberate circular case.
+- [ ] Restore a versioned counter from a checkpoint. Reject stale writers,
+  verify acknowledged updates and test incompatible state rollback.
+- [ ] Reproduce the ten-worker incident with and without prior authority.
+Exit when observed live and cold results match declared cases, negative
+controls fail visibly and recovery does not depend on the observer.
+Rollback to the prior checkpoint and the single tested writer.
+
+** TODO M4 — Establish portability and boot independence
+Requires M2. Reuse the same fixtures for each independent experiment.
+- [ ] Windows native worker and Linux peer exchange requests through adapters.
+- [ ] Firefox and Android participants suspend and resume within their host
+  permissions. Verify denial of unsupported operations and stale grants.
+- [ ] In QEMU, boot an EFI plankkernel directly. Transfer memory, exception,
+  timer and execution responsibilities before reclaiming bootstrap memory.
+  Run two communicating modules. Test GRUB as a separate optional entry.
+Exit per target with an explicit supported-capabilities matrix, trace of
+handoff, and no calls into released bootstrap code. A hosted pass cannot
+substitute for bare-metal evidence. Discard experimental VM images on failure.
+
+** TODO M5 — Pilot alongside the existing dispatcher
+Requires M3 and the relevant M4 target. Start with a read-only resource
+report on a test environment. Compare against the existing dispatcher.
+- [ ] Run in observation mode without duplicating side effects or prompts.
+- [ ] Compare output, operational cost, human effort and recovery evidence.
+- [ ] Stop the pilot and demonstrate that the original route still works.
+Exit with a documented compatibility decision and rollback rehearsal.
+Production migration is a separate scope decision.
+
+* Decisions to revisit with evidence
+| Question | Evidence that should decide it |
+|----------+--------------------------------|
+| Shared or embedded bootstrap implementation | M2 lifetime and dependency traces |
+| Which native language and wire format | M2 footprint and M4 portability |
+| Population thresholds and reserve policy | M1 comparisons and M3 recovery |
+| Which recovery roles require people | M3 unavailable-operator trials |
+| When to use learned behavior | Reproducible gain over deterministic baseline within the same limits |
+
+No general implementation mutation, economic currency, obligatory VM or
+automatic production cutover is needed for these experiments.
+
+* Research basis
+These links identify prior work. The MAD contract, gates and example are
+design proposals and do not claim experimental validation by those authors.
+- [[https://escholarship.org/uc/item/3333g25h][Wang and Suda, Bio-Networking Architecture]] — demand and survivability.
+- [[https://www.cs.umb.edu/~jxs/pub/jsac05.pdf][Suzuki and Suda, Bionet middleware]] — relationships, lifecycle and weak migration.
+- [[https://doi.org/10.1016/j.tcs.2007.04.010][Wiedermann, Autopoietic automata]] — descriptions and lineages.
+- [[https://arxiv.org/abs/0911.2324][Fürer, Deterministic Autopoietic Automata]] — deterministic reproduction and limits of prediction.
+- [[https://doi.org/10.1002/cpe.1906][SymbioticSphere]] — interactions between adaptive services and platforms.

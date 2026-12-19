@@ -1,0 +1,416 @@
+{
+  "version": 1,
+  "bundle": {
+    "schema": 1,
+    "seeds": [
+      "host"
+    ],
+    "modules": [
+      {
+        "id": "text.echo",
+        "version": 1,
+        "parts": {
+          "P": "local",
+          "C": "loopback",
+          "T": "identity",
+          "K": "echo",
+          "B": "bounded"
+        },
+        "requires": [
+          [
+            "resource"
+          ]
+        ],
+        "provides": "text.echo",
+        "state_schema": "text.echo/1",
+        "budget": {
+          "slots": 2
+        }
+      },
+      {
+        "id": "queue",
+        "version": 1,
+        "parts": {
+          "P": "local",
+          "C": "loopback",
+          "T": "identity",
+          "K": "enqueue",
+          "B": "bounded"
+        },
+        "requires": [
+          [
+            "resource"
+          ]
+        ],
+        "provides": "queue",
+        "state_schema": "queue/1",
+        "budget": {
+          "slots": 2
+        }
+      },
+      {
+        "id": "compute",
+        "version": 1,
+        "parts": {
+          "P": "local",
+          "C": "loopback",
+          "T": "identity",
+          "K": "square",
+          "B": "bounded"
+        },
+        "requires": [
+          [
+            "resource"
+          ]
+        ],
+        "provides": "compute",
+        "state_schema": "compute/1",
+        "budget": {
+          "slots": 2
+        }
+      },
+      {
+        "id": "decision",
+        "version": 1,
+        "parts": {
+          "P": "local",
+          "C": "loopback",
+          "T": "identity",
+          "K": "deduplicate",
+          "B": "bounded"
+        },
+        "requires": [
+          [
+            "resource"
+          ]
+        ],
+        "provides": "decision",
+        "state_schema": "decision/1",
+        "budget": {
+          "slots": 2
+        }
+      },
+      {
+        "id": "resource",
+        "version": 1,
+        "parts": {
+          "P": "local",
+          "C": "loopback",
+          "T": "identity",
+          "K": "reserve",
+          "B": "bounded"
+        },
+        "requires": [
+          [
+            "host"
+          ]
+        ],
+        "provides": "resource",
+        "state_schema": "resource/1",
+        "budget": {
+          "slots": 2
+        }
+      }
+    ]
+  },
+  "changes": [
+    {
+      "module": "resource",
+      "field": "version",
+      "value": 2,
+      "expected": "version"
+    },
+    {
+      "module": "resource",
+      "field": "budget",
+      "value": {
+        "slots": true
+      },
+      "expected": "budget"
+    },
+    {
+      "module": "resource",
+      "field": "budget",
+      "value": {
+        "slots": -1
+      },
+      "expected": "budget"
+    },
+    {
+      "module": "resource",
+      "field": "requires",
+      "value": [],
+      "expected": "alternatives"
+    },
+    {
+      "module": "resource",
+      "field": "requires",
+      "value": [
+        [
+          "missing"
+        ]
+      ],
+      "expected": "unknown"
+    },
+    {
+      "module": "resource",
+      "field": "state_schema",
+      "value": "v0",
+      "expected": "state"
+    },
+    {
+      "module": "resource",
+      "field": "requires",
+      "value": [
+        [
+          "text.echo"
+        ]
+      ],
+      "expected": "cycle"
+    },
+    {
+      "module": "resource",
+      "field": "requires",
+      "value": [
+        [
+          "text.echo"
+        ],
+        [
+          "host"
+        ]
+      ],
+      "expected": "valid"
+    }
+  ],
+  "sequence": [
+    {
+      "request": {
+        "id": "q17",
+        "operation": "invoke",
+        "service": "text.echo",
+        "version": 1,
+        "remaining_ms": 500,
+        "input": "abc"
+      },
+      "grant": true,
+      "expected": {
+        "id": "q17",
+        "status": "ok",
+        "instance": "worker2",
+        "output": "abc"
+      },
+      "reason": "valid input"
+    },
+    {
+      "request": {
+        "id": "q18",
+        "operation": "invoke",
+        "service": "compute",
+        "version": 1,
+        "remaining_ms": 500,
+        "input": 3
+      },
+      "grant": true,
+      "expected": {
+        "id": "q18",
+        "status": "ok",
+        "instance": "worker2",
+        "output": 9
+      },
+      "reason": "valid input"
+    },
+    {
+      "request": {
+        "id": "q19",
+        "operation": "invoke",
+        "service": "queue",
+        "version": 1,
+        "remaining_ms": 500,
+        "input": "item"
+      },
+      "grant": true,
+      "expected": {
+        "id": "q19",
+        "status": "ok",
+        "instance": "worker2",
+        "output": 1
+      },
+      "reason": "retry or conflicting reuse"
+    },
+    {
+      "request": {
+        "id": "q19",
+        "operation": "invoke",
+        "service": "queue",
+        "version": 1,
+        "remaining_ms": 500,
+        "input": "item"
+      },
+      "grant": true,
+      "expected": {
+        "id": "q19",
+        "status": "ok",
+        "instance": "worker2",
+        "output": 1
+      },
+      "reason": "retry or conflicting reuse"
+    },
+    {
+      "request": {
+        "id": "q19",
+        "operation": "invoke",
+        "service": "queue",
+        "version": 1,
+        "remaining_ms": 500,
+        "input": "other"
+      },
+      "grant": true,
+      "expected": {
+        "id": "q19",
+        "status": "failed",
+        "instance": "worker2"
+      },
+      "reason": "retry or conflicting reuse"
+    },
+    {
+      "request": {
+        "id": "q20",
+        "operation": "invoke",
+        "service": "decision",
+        "version": 1,
+        "remaining_ms": 500,
+        "input": "disk"
+      },
+      "grant": true,
+      "expected": {
+        "id": "q20",
+        "status": "ok",
+        "instance": "worker2",
+        "output": true
+      },
+      "reason": "valid input"
+    },
+    {
+      "request": {
+        "id": "q21",
+        "operation": "invoke",
+        "service": "decision",
+        "version": 1,
+        "remaining_ms": 500,
+        "input": "disk"
+      },
+      "grant": true,
+      "expected": {
+        "id": "q21",
+        "status": "ok",
+        "instance": "worker2",
+        "output": false
+      },
+      "reason": "same incident"
+    },
+    {
+      "request": {
+        "id": "q22",
+        "operation": "invoke",
+        "service": "resource",
+        "version": 1,
+        "remaining_ms": 500,
+        "input": 2
+      },
+      "grant": true,
+      "expected": {
+        "id": "q22",
+        "status": "ok",
+        "instance": "worker2",
+        "output": 2
+      },
+      "reason": "retry keeps one reservation"
+    },
+    {
+      "request": {
+        "id": "q22",
+        "operation": "invoke",
+        "service": "resource",
+        "version": 1,
+        "remaining_ms": 500,
+        "input": 2
+      },
+      "grant": true,
+      "expected": {
+        "id": "q22",
+        "status": "ok",
+        "instance": "worker2",
+        "output": 2
+      },
+      "reason": "retry keeps one reservation"
+    },
+    {
+      "request": {
+        "id": "q23",
+        "operation": "invoke",
+        "service": "resource",
+        "version": 1,
+        "remaining_ms": 500,
+        "input": 1
+      },
+      "grant": true,
+      "expected": {
+        "id": "q23",
+        "status": "busy",
+        "instance": "worker2"
+      },
+      "reason": "no capacity"
+    },
+    {
+      "request": {
+        "id": "q24",
+        "operation": "invoke",
+        "service": "compute",
+        "version": 1,
+        "remaining_ms": 500,
+        "input": 2
+      },
+      "grant": false,
+      "expected": {
+        "id": "q24",
+        "status": "denied",
+        "instance": "worker2"
+      },
+      "reason": "no grant"
+    },
+    {
+      "request": {
+        "id": "q25",
+        "operation": "invoke",
+        "service": "queue",
+        "version": 1,
+        "remaining_ms": 0,
+        "input": "late"
+      },
+      "grant": true,
+      "expected": {
+        "id": "q25",
+        "status": "expired",
+        "instance": "worker2"
+      },
+      "reason": "deadline"
+    },
+    {
+      "request": {
+        "id": "q26",
+        "operation": "invoke",
+        "service": "queue",
+        "version": 2,
+        "remaining_ms": 500,
+        "input": "test"
+      },
+      "grant": true,
+      "expected": {
+        "id": "q26",
+        "status": "unsupported",
+        "instance": "worker2"
+      },
+      "reason": "version"
+    }
+  ]
+}
