@@ -1,0 +1,7 @@
+round,stopped,completed_before,winner,x,y,z,matched_copies
+1,A,7,C,10,10,40,3
+2,B,29,C,10,10,40,3
+3,C,59,B,10,10,40,3
+4,A,59,B,10,10,40,3
+5,B,7,C,10,10,40,3
+6,C,29,B,10,10,40,3

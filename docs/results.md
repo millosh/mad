@@ -179,3 +179,50 @@ python3 swap_trial.py "$BUILD/var/run/mad_swap.iso"
 The supervisor changes its configuration after 16 seconds. The same guest, original host socket, terminal crosslink and echo application remain. The two named instances use the same driver binary. A first attempt to send immediately at the second attachment timed out. The final fixture waits four seconds after that event before testing the path. The delay is an experimental setting, with no readiness guarantee.
 
 Three consecutive trials each observed one attachment per instance and exact echoes of 21, 256 and 1,024 bytes before replacement and 512, 256 and 1,024 bytes afterward. The guest ISO SHA-256 was 76ed9f8ebf9a33a8ad008c005d3ede42da5544bbaa9fcc75d8c6c13b2ec638aa. This is a scheduled replacement with an idle interval, using an emulated FTDI device. The experiment does not measure recovery after an unexpected driver crash or loss of in-flight bytes.
+
+## 0.10 · Live voter replacement and driver crash recovery
+
+### Election and replacement on three Linux hosts
+
+Six rounds used three separate Linux machines over a pre-existing private tunnel. A, B and C are site labels. Only a disposable voter subprocess was killed in each round. Each host retained a launcher capable of starting a new process. The earlier whole-guest failure test and this three-host membership test exercise different failure boundaries.
+
+| Round | Voter stopped | Completed results | Recovery leader | Remaining results |
+| ---: | --- | ---: | --- | ---: |
+| 1 | A | 7 | C | 53 |
+| 2 | B | 29 | C | 31 |
+| 3 | C | 59 | B | 1 |
+| 4 | A | 59 | B | 1 |
+| 5 | B | 7 | C | 53 |
+| 6 | C | 29 | B | 31 |
+
+Every run finished with 10, 10 and 40 packets by leaf and three matching copies. Old-epoch work and premature votes were rejected. Each fresh voter participated in a required two-vote decision. For the same failed position A, two different peers led recovery. A did not win an election in these six live runs. The observations do not establish statistical fairness among candidates.
+
+See the [contract](recovery-contract.md), [implementation](../experiments/mesh_trial.py) and [observed rows](../experiments/mesh_results.csv). The initial checkpoint and replacement installation both require all three hosts to be available. The old decision requires only the two survivors. No real host was shut down in this trial.
+
+To reproduce, use matching copies of experiments on three trusted hosts with Python 3.11 or later. Use an isolated private network, fresh private MAD_TRIAL_TOKEN shared only within the trial, and six consecutive free TCP ports reachable only by those peers. The test sends that token over the existing protected link. Each host must have a different address. Set SITE to A, B or C on the corresponding machine, and use identical address order and base port on all three. Start the following on each host within the initial 100-second window.
+
+```sh
+python3 mesh_trial.py "$SITE" "$PORT" "$ADDRESS_A" "$ADDRESS_B" "$ADDRESS_C"
+```
+
+Use normal Python with assertions enabled. The test opens temporary listeners, generates synthetic input and removes its temporary databases on exit. Each round starts a new cohort. This is a bounded experiment with one replacement per cohort. No software installation or privileged access is needed on the three machines. Run python3 -m unittest -v locally for the regression suite. All 53 tests passed.
+
+The [membership enumeration](../experiments/transition_matrix.py) computes disjoint old and new majority pairs. It cross-checks the formula by direct enumeration through nine voters. With three voters, replacing one produces two disjoint pairs out of nine possible pairs. The [40-row dataset](../experiments/transition_matrix.csv) covers odd sizes from three through eleven. Counts describe possible choices, not measured failure probabilities.
+
+### Two consecutive driver crashes per guest
+
+Use a separate disposable copy of the prepared 0.8 Genode PC echo tree. The [fault injector](../experiments/genode_crash.py) modifies the lab USB serial driver source. Do not install that binary outside the test guest. Build with the same local driver configuration and prepared depot as in 0.8.
+
+```sh
+python3 genode_crash.py "$GENODE"
+make -C "$BUILD" KERNEL=nova BOARD=pc run/mad_crash
+python3 crash_trial.py "$BUILD/var/run/mad_crash.iso"
+```
+
+The first configuration requested a timer from the top-level parent, which refused the session. The working configuration places the heartbeat monitor in a nested init with a route to the existing timer. Unlike the scheduled change in 0.9, this configuration has no timed transition to another driver.
+
+Each driver instance deliberately raises an invalid-instruction exception after receiving 1,302 bytes. The [harness](../experiments/crash_trial.py) checks the UART fault and attachment evidence and keeps the same guest and USB socket open. It verifies 1,301 bytes before the first fault and 1,280 bytes after each restart. It supplies the remaining bytes to trigger the next fault separately.
+
+Three boots each survived two consecutive crashes. From sending the triggering input, the harness observed reattachment in 2,506–2,707 ms and verified the complete fresh echoes in 6,520–6,721 ms. The latter interval includes an intentional four-second wait. The [six observations](../experiments/crash_results.csv) are host timings under software emulation. They are not minimum outage measurements. The ISO SHA-256 was fca62eb12b6672aebcb85a2c2322f90945be1a0e49118e1430a42971a087ac62.
+
+The experiment exercises Genode's existing heartbeat supervision with an instrumented driver on an emulated FTDI device. We have not established safe replay of interrupted writes, recovery of physical hardware or recovery of the controller itself.
