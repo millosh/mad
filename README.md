@@ -4,6 +4,8 @@ Can a program start a successor, hand over useful work and disappear? Can a surv
 
 MAD is an experimental design for a mesh of services that can run on different operating systems. A module may wrap an existing driver, compose other modules, or implement its own service. A consumer asks for a capability. The provider decides what it can do within its authority and resources.
 
+[**What is MAD?**](docs/what-is-mad.md) covers the architecture, a worked recovery example and the limits of the experiments.
+
 [Draft design and implementation plan](docs/concept.org) · [Experiment notes](docs/results.md) · [Driver reuse study](docs/driver-reuse.org)
 
 ## A module in five parts

@@ -68,3 +68,20 @@ python3 socket_trial.py
 ```
 
 The peer trial deliberately pauses and kills the private owners it launches. The socket trial creates an isolated bus. Neither experiment requires privileged execution.
+
+### Genode on NOVA under QEMU
+
+The PC x86-64 usb_serial scenario at Genode revision 0f275e7afaab44e9a45cecd0eac0b88691278477 ran twice under QEMU 7.2.22 with software emulation. The guest detected an FT232B via xHCI and ftdi_sio attached it to ttyUSB0. Each boot produced 5,930 bytes on the UART and 6,963 bytes on the distinct USB serial backend. Both contained the attachment message. The first USB capture included timestamped Genode log records. The experiment stops a continuously running guest by timeout after 40 or 25 seconds. Exit 124 records that stop.
+
+For a corresponding PC/NOVA build with the Linux driver components, build the usb_serial scenario with make KERNEL=nova BOARD=pc run/usb_serial in the configured build directory. The lab used a local toolchain, interpreter paths adjusted for local dependencies and networking disabled. The automatic launch collided on serial0. Run the resulting ISO directly with independent capture files in a fresh directory, setting ISO to its path.
+
+```sh
+timeout -k 3 40 qemu-system-x86_64 -display none -accel tcg -nic none \
+  -monitor none -serial file:uart.log -chardev file,id=trial,path=usb.log \
+  -device nec-usb-xhci,id=xhci -device usb-serial,chardev=trial,bus=xhci.0 \
+  -m 800 -cdrom "$ISO" -machine q35 -cpu max -no-reboot
+grep -H 'attached to ttyUSB0' uart.log usb.log
+wc -c uart.log usb.log
+```
+
+The lab ISO SHA-256 was 36c3429de04d871c65e3d1e51e337aac442fd5553fcc0409cdd90183a70f12bf. Byte counts can vary with timing. This demonstrates output through an emulated USB device. Physical hardware, input, MAD access control and driver replacement remain untested in this guest.
