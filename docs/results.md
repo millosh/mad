@@ -226,3 +226,52 @@ Each driver instance deliberately raises an invalid-instruction exception after 
 Three boots each survived two consecutive crashes. From sending the triggering input, the harness observed reattachment in 2,506–2,707 ms and verified the complete fresh echoes in 6,520–6,721 ms. The latter interval includes an intentional four-second wait. The [six observations](../experiments/crash_results.csv) are host timings under software emulation. They are not minimum outage measurements. The ISO SHA-256 was fca62eb12b6672aebcb85a2c2322f90945be1a0e49118e1430a42971a087ac62.
 
 The experiment exercises Genode's existing heartbeat supervision with an instrumented driver on an emulated FTDI device. We have not established safe replay of interrupted writes, recovery of physical hardware or recovery of the controller itself.
+
+## 0.11 · Interrupted handoff, membership changes and uncertain writes
+
+### Live recovery on three Linux hosts
+
+The [trial](../experiments/epoch_trial.py) ran over an existing private network. A, B and C name hosts and their starting voters. The [contract](recovery-contract.md) describes the two quorum checks and the distinction between staging and activation.
+
+First C persisted an unchosen one-result proposal. The test blocked replication traffic between C and its peers. C could not authorize its own proposal. A and B chose seven results. After healing, B and C recovered the chosen value in a later ballot and reconciled all three journals.
+
+A then proposed a checkpoint with 29 results and a contraction to B and C. Once the old membership chose the proposal, the coordinator process exited with code 73 at the indicated point. The test runner discarded its working directory. Neither a launcher nor application state from A participated in recovery.
+
+| Staged copies at exit | Active copies in new membership | Elected | Final counts x, y, z |
+| ---: | ---: | --- | --- |
+| 0 | 0 | C | 10, 10, 40 |
+| 1 | 0 | B | 10, 10, 40 |
+| 2 | 0 | C | 10, 10, 40 |
+
+In each [run](../experiments/epoch_results.csv) the survivors recovered the original proposal, repeated installation and spawned D directly on the elected host. The group expanded to B, C and D at 45 results. The pair on the same machine could not authorize a decision. D and the peer on the other machine chose the contraction to B and C at 60 results. The two remaining copies matched, and D could not vote in the new epoch. The failed host was never powered off. The extra voter was a separate process sharing a surviving host.
+
+Use three trusted sites with Python 3.11 or later, a fresh shared MAD_TRIAL_TOKEN sent through a protected channel, and private connectivity to a base port and the following port. Use only a trusted network. The token is sent inside the private transport. Assign ROLE as A, B or C, provide the three private IPv4 addresses in the same order and set CUT to 0, 1 or 2. In separate temporary work directories start all three within 100 seconds.
+
+```sh
+python3 /path/to/experiments/epoch_trial.py "$ROLE" "$PORT" "$CUT" "$A" "$B" "$C"
+```
+
+A exits abruptly by design. Remove its disposable work directory after the exit. B and C should finish with code zero. Use a fresh port pair, token and work directory for each independent run. Leave Python assertions enabled. Election results may vary.
+
+### Deterministic replay of partial installations
+
+The [matrix](../experiments/handoff_matrix.csv) enumerates old acceptance quorums, staged subsets and reachable identities. ABC initially occupy three hosts. The new site string gives the host for each voter in order. Reachability is by process, so a process can be stopped even when a neighbor on its machine remains available.
+
+| New voters | Sites | Resumed | Held |
+| --- | --- | ---: | ---: |
+| BC | BC | 32 | 96 |
+| BCD | BCD | 192 | 320 |
+| BCD | BCB | 160 | 352 |
+| ABCD | ABCD | 320 | 704 |
+
+All 2,176 outcomes matched the old-and-new quorum condition. The test also checks idempotent reinstallation and that incomplete stages remain inactive. Run python3 handoff_matrix.py and python3 -m unittest -v in experiments. All 58 unit tests passed. The enumeration assigns no probability to a particular failure.
+
+### Interrupted frames through the Genode guest
+
+Run python3 interrupted_trial.py with the disposable instrumented mad_crash ISO from 0.10. The [harness](../experiments/interrupted_trial.py) uses the same heartbeat supervisor, emulated FTDI device and Unix socket throughout a boot.
+
+1. A 789-byte probe and the first 512 bytes of a 1,024-byte frame crossed the guest. The next byte triggered the driver trap. The receiver had no committed application effect.
+2. After reattachment a fresh probe confirmed the path. Replaying the complete frame with the original ID applied one 1,012-byte payload to the receiver counter.
+3. The harness withheld the application receipt, triggered a second driver crash and reopened the receiver database. Repeating the whole command returned duplicate. The counter remained 1,012.
+
+All three boots returned the same pair of outcomes. The harness observed two driver exceptions and two reattachments per boot. The local regression separately checks all 45 prefix lengths of a smaller 44-byte frame, including a complete frame followed by a lost receipt. The protected effect is the receiving SQLite transaction. Repeating an arbitrary physical device command remains unsafe without comparable support.

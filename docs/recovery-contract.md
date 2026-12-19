@@ -59,3 +59,33 @@ The handoff assumes cooperative sites, an intact launcher on each machine, known
 A separate Genode experiment uses a single static driver configuration. No planned successor or scheduled configuration switch exists. A nested init component checks heartbeats every 500 ms with restart_after_skipped set to 3. The lab driver deliberately traps in its execution thread. The expected evidence is a fault marker, the guest exception attributable to the driver, another USB attachment and successful fresh binary challenges on the original host connection. Any missing evidence fails the test.
 
 The byte that triggers the exception has an uncertain delivery outcome and is never replayed as application work. Driver continuity, device continuity and application-level certainty are separate properties. A real deployment would also need a restart budget, protection against repeated failures on the same input and escalation when the device cannot be recovered.
+
+## 0.11 · Recovery when the coordinator disappears
+
+[Epoch journal](../experiments/epochs.py) · [Network trial](../experiments/epoch_trial.py) · [Failure matrix](../experiments/handoff_matrix.py)
+
+An epoch is a numbered membership map and an application snapshot. The map assigns voter identities to hosts. A valid quorum covers strictly more than half the identities and strictly more than half the distinct hosts in the current map. Duplicate votes count once. This choice prevents two processes on one surviving host from authorizing work by themselves in a two-host deployment. It also makes that deployment unavailable if either host disappears.
+
+Each active epoch has one decision slot for its successor and a separate slot for electing a recovery coordinator. Proposers use distinct ballot numbers. A checkpoint contains the queue, service positions, rate balances, admission receipts and synthetic result table. The entire successor, including its membership, is the value under decision. Work between checkpoint boundaries is speculative until acknowledged.
+
+### Handoff rules
+
+1. **Choose under the old membership.** Persist promises and accepted values. A later ballot carries forward the highest accepted value in its responding quorum. A recovery ballot with no recoverable value stops. The experiment does not invent a replacement checkpoint on a timeout.
+2. **Stage under the new membership.** Record the same chosen value durably. A surviving member checks its predecessor. A new member receives the base and old acknowledgement list from the trusted proposer. Check the epoch number, continuity of retained identities and quorum. Reject a second value for the same position. A staged copy cannot vote in its new epoch.
+3. **Activate.** Collect a new quorum of matching stages before allowing activation. Wait for a new quorum to confirm activation before reporting completion. Repeating the same installation is safe.
+4. **Recover.** The survivors choose a coordinator in a distinct election slot. The winner queries the old voters at a higher ballot, recovers the decision and repeats installation, including on sites with a prior partial copy. No recovery request needs the vanished site's disk or a process there.
+5. **Readmit or retire.** A survivor can start an additional voter with a separate journal. A new voter cannot vote before enrollment. A retired voter retains historical decisions but cannot vote in a later configuration that excludes it.
+
+### Partitions
+
+Loss of communication does not grant a new identity or membership. An isolated voter may retain an acceptance that never reached a quorum. On healing, recover the decision through a fresh ballot and copy the selected snapshot. Never merge two queues by appending both histories. In this trial the older minority proposal is superseded by a higher-ballot decision. The losing operation is synthetic and has no external effect.
+
+### Interrupted serial operations
+
+The [receiver](../experiments/interrupted.py) accepts a single length-delimited command at a time. An eight-byte operation ID and a four-byte length precede at most 4,096 payload bytes. Use a fresh ID per logical operation. On a connection-generation change, discard partial framing. A complete frame updates an application counter and stores the exact payload under its ID in one SQLite transaction. Repeating the ID with an identical payload returns the prior disposition without incrementing the counter. Reusing the ID for different bytes raises a conflict.
+
+This is a cooperating host-side receiver on the return path from the guest. The driver itself has no durable receipt database. The sender can repeat a complete frame with its original ID only where the effect and its receipt are atomic. For uninstrumented serial effects retain an unknown result and hold dependent work for reconciliation.
+
+### Boundaries
+
+The experiment assumes trusted peers, isolated links, one coordinator failure after a chosen decision, stable voting identities, an available old quorum and access to an executable on the surviving host. The launcher on the failed site has no recovery role. Surviving peers use their own OS process facilities. They do not manufacture a new physical failure domain. A fresh peer trusts supplied witness lists. There is no independent certificate check, arbitrary join service, general log compaction, recovery from a second failed election winner or protection from hostile sites. The live test blocks protocol traffic at the application layer while leaving the test control channel available.

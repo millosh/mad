@@ -1,0 +1,4 @@
+staged_before_exit,active_before_exit,winner,partition_held,minority_repaired,colocated_vote_held,x,y,z
+0,0,C,yes,yes,yes,10,10,40
+1,0,B,yes,yes,yes,10,10,40
+2,0,C,yes,yes,yes,10,10,40
