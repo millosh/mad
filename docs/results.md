@@ -275,3 +275,43 @@ Run python3 interrupted_trial.py with the disposable instrumented mad_crash ISO 
 3. The harness withheld the application receipt, triggered a second driver crash and reopened the receiver database. Repeating the whole command returned duplicate. The counter remained 1,012.
 
 All three boots returned the same pair of outcomes. The harness observed two driver exceptions and two reattachments per boot. The local regression separately checks all 45 prefix lengths of a smaller 44-byte frame, including a complete frame followed by a lost receipt. The protected effect is the receiving SQLite transaction. Repeating an arbitrary physical device command remains unsafe without comparable support.
+
+## 0.12 · Signed recovery, discovery and scaling
+
+### Three-site simultaneous process loss
+
+Three Linux hosts started with separate old keys and one referral each. The [fixture](../experiments/live12.py) automatically discovered the other endpoints, checked invitations and obtained fresh proof of possession from each new voter. All three old voters sealed the same checkpoint after seven results. The fixture placed one complete package with successor B. C had no local package.
+
+At a common scheduled deadline, the three old voter processes and successor A exited. The surviving processes checked that those four endpoints no longer answered before activating. C fetched B's copy. B and C independently verified the old decision, persisted the checkpoint, exchanged installation receipts and checked a new majority. Neither required a live old voter. Both produced matching 60-result histories with 10, 10 and 40 admissions by client.
+
+Each survivor started eight worker processes over the run and retired all eight. Its active counts were 4, 4, 0, 1, 1, 4, 4, 4, 4, 4, 0. The zero at tick two forced a complete worker loss. A temporary memory ceiling then limited the pool to one process. The hosts stayed up. The scheduled exits do not measure exact synchronization or demonstrate survival of a physical majority outage.
+
+For a disposable local reproduction on Linux with Python 3.11 or later, OpenSSL 3 and free loopback ports 46500 and 46501, run python3 local12.py 46500 from experiments. The [loopback runner](../experiments/local12.py) provisions temporary anchors and removes the keys. The distributed trial used the same program and separate protected links. To repeat on trusted isolated hosts, provision each temporary working directory with its own old.pem Ed25519 key, a matching common root.json constructed as in local12.py, and a fresh private MAD_TRIAL_TOKEN. Use one fresh run directory per trial. Start python3 /path/to/experiments/live12.py start SITE LOCAL_IP SEED_IP BASE_PORT at each site, replacing placeholders and linking A to B, B to C and C to A. Do not expose the fixture to public traffic. The shared token travels inside the protected link. Remove the disposable private keys and working directories afterward.
+
+### Simultaneous failure model
+
+The [enumeration](../experiments/failure12.py) crosses four possible old signer majorities with eight placements of a complete certificate and eight reachable subsets for each generation. These are [2,048 logical cases](../experiments/failure12.csv). The model evaluates prerequisites. Separate tests execute all nine pairings of minimal old and new signing majorities with real signatures.
+
+| Recovery prerequisite met | Cases |
+| --- | ---: |
+| Both live-old and certificate rules | 400 |
+| Certificate rule alone | 400 |
+| Live-old rule alone | 112 |
+| Neither | 1,136 |
+
+The 400 certificate-only cases require a surviving new majority and a reachable holder of the complete package. In the 112 live-only cases the old majority could still be queried, but the portable package is absent from live successors. The model compares alternatives. It does not automatically fall back to creating another decision. When the two generations lose the same sites there are zero certificate-only cases.
+
+### Scaling under resource limits
+
+The [32 simulations](../experiments/scaling.csv) compare fixed and elastic pools at four nominal population sizes over 120 ticks. Each size sets a pool limit of max(2, floor(size/10)) and determines synthetic demand. The largest simulation therefore models up to 1,000 workers, without launching 10,000 processes. A worker can complete two items per tick. Waiting items expire at ten ticks. The 95th percentile covers completed items only. Denied slot-ticks count excess requests for capacity and may count repeated demands.
+
+| Largest burst workload | Fixed | Elastic |
+| --- | ---: | ---: |
+| Completed | 77,500 | 77,500 |
+| Expired | 0 | 0 |
+| Worker-ticks | 120,000 | 40,750 |
+| Worker starts | 1,000 | 2,000 |
+
+Across all 16 paired traces the two policies completed and expired the same numbers and had the same 95th percentile waiting time. Elastic allocation used fewer worker-ticks. At the largest size the memory-pressure trace expired 7,500 requests and the loss trace expired 12,000 under both policies. Scaling cannot make absent capacity available. Startup time and cost are excluded from the discrete model.
+
+Run python3 failure12.py, python3 scale12.py and python3 -m unittest -v from experiments with normal Python assertions. All 65 tests passed. The suite includes altered checkpoints, expired invitations and incorrect proofs, duplicate signer attempts, conflicting decisions across restart, failures of either quorum and hard resource reductions.

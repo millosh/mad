@@ -89,3 +89,31 @@ This is a cooperating host-side receiver on the return path from the guest. The 
 ### Boundaries
 
 The experiment assumes trusted peers, isolated links, one coordinator failure after a chosen decision, stable voting identities, an available old quorum and access to an executable on the surviving host. The launcher on the failed site has no recovery role. Surviving peers use their own OS process facilities. They do not manufacture a new physical failure domain. A fresh peer trusts supplied witness lists. There is no independent certificate check, arbitrary join service, general log compaction, recovery from a second failed election winner or protection from hostile sites. The live test blocks protocol traffic at the application layer while leaving the test control channel available.
+
+## 0.12 · Verifiable handoff after loss of the old quorum
+
+[Certificate implementation](../experiments/certified.py) · [Network fixture](../experiments/live12.py) · [Admission tests](../experiments/test_certified.py)
+
+This profile addresses one transition from a pinned starting membership to a fresh set of voter keys. It changes the 0.11 requirement to consult the old majority during recovery. The old majority must have decided before the loss, and the complete signed decision and checkpoint must remain obtainable.
+
+### Identity, discovery and enrollment
+
+Each participant starts with a run identifier, starting epoch, three pinned site public keys, its own endpoint and one referral. For the experiment the referrals form a ring. Each site issues a time-limited invitation to one fresh local successor key. An introduction binds the site, its address, referral, invitation, starting record and a challenge to the site's signature. A candidate demonstrates possession of its own key by signing the invitation digest and a fresh challenge. A peer follows referrals until it obtains a complete distinct set. It rejects an unexpected site, expired invitation, reused key, incorrect proof or incomplete ring.
+
+The site names persist across the transition. Voting identities change at every site. This is automatic enrollment of invited keys at known sites. The fixture does not discover arbitrary unknown machines or grant them rights. Its network and issuers are trusted. The introduction endpoints must remain on a private lab network.
+
+### Two separate decisions
+
+1. The proposer binds the exact membership, epoch, starting record digest and serialized application checkpoint into a single plan. An old participant checks the roster it discovered and the invitation validity at signing time. Its SQLite journal commits that plan before the signature leaves. It can repeat the same seal but refuses a competing plan. This restriction can cause a hold if proposals split before a majority signs.
+2. A successor verifies the pinned starting record, invited keys and a distinct old majority of seals. It stores the plan before signing its installation receipt. A successor can activate only its own stored copy and only after checking a matching new majority of receipts. A seal cannot substitute for a receipt. Installation does not require the old voters to be online.
+3. The signed checkpoint carries the queue, balances, service positions, receipts and application results together. Each survivor checks the saved result trace and runs the same deterministic calculation. Comparing outputs detects disagreement. These are two replicas of one logical computation. This fixture grants no authority to repeat an irreversible external effect.
+
+The implementation uses OpenSSL 3 Ed25519 signatures with separate purpose labels and SHA-256 digests of canonical JSON within this Python profile. Admission time is checked by the original signers. An accepted decision remains verifiable after invitation expiry. A repeated invitation challenge must still be fresh. The starting record must be independently pinned. There is no general chain synchronization or revocation service.
+
+Strict old majorities intersect. With persistent sign-once journals and cooperative participants, two competing plans for the same starting record cannot both collect seals. This reasoning fails if a signer can roll back its journal or sign outside the protocol. The lab roles share an OS account on each site. This is a crash-fault experiment. It does not protect private keys against another process on the same account or establish Byzantine fault tolerance.
+
+### Resource policy
+
+Workers are separate from voting identities. A process consumes one simulated CPU unit and two memory units. For CPU budget c, memory budget m and local limit L, the hard ceiling is min(L,c,floor(m/2)). Demand requests one worker per two waiting operations, rounded upward. Growth reacts to demand immediately. Ordinary contraction requires two consecutive low-demand samples. Hard capacity reductions apply immediately, even during that delay.
+
+The live fixture uses actual worker subprocesses with controlled budget inputs. These units are policy limits. Kernel memory enforcement, telemetry-based admission and capacity sharing among unrelated services are outside this profile.
