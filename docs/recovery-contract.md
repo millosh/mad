@@ -163,3 +163,21 @@ The eight bytes in order are version, mode, multiplier, offset, state, generatio
 ### Recovering a majority
 
 During combined loss, retain the original threshold. The successor retries a failed prepare with a higher ballot, up to ballot nine in this fixture. On reconnection, recover the highest accepted value from a majority before extending the queue. If no majority returns during that window, the service stays paused. Permanent erasure of all evidence remains outside this protocol.
+
+## 0.15 · Separate capabilities under failure
+
+### Negotiating through independent relays
+
+The buyer signs a fresh nonce, eligible paths and ordered profiles. Each profile is an exact tuple of schema, implementation mode, charge and right. The seller returns its signed profile list, the request digest, relay identity and first mutually supported choice. Both parties check the local allowlist and the finite behavior check from 0.14. Even a correctly signed second choice fails when a more preferred common profile appears in the same offer. A seller can still omit a capability. There is no remote attestation.
+
+An invocation includes the original query, offer and input. The relay forwards only a known binding, and the seller verifies the proof again. The buyer checks the result signature, invocation digest and expected affine value. The two paths have distinct relay processes and links but common endpoints, trust inputs and physical hardware. Repeated pure invocations are harmless in this fixture. There is no general lease expiry or protection for external side effects in this experiment.
+
+### A right to finish a batch
+
+Before disruption, A and B journal and sign the same grant. It binds the trial root, checkpoint, designated C, effect and fixed interval [29,60). C verifies both signatures, persists the grant locally and only then acknowledges receipt. Acknowledging a staged copy does not elect a writer. On restart, C checks both signatures again. It may recompute the authorized pure outputs and compare them with its local journal. It may never extend the interval or turn that grant into permission to perform an external write.
+
+Timeouts are observations of reachability. The grant and its limits remain identical whether the other processes stopped or a link failed. The ordinary three-voter log still needs two distinct voters. A and B are process identities in one originating site. Their two signatures do not imply two independent power domains. An unprepared loss of that site can still prevent recovery.
+
+### Attention is a separate capacity
+
+Distinguish a report, a queued prompt, a review consuming one unit of attention, and a decision releasing work. One decision can release a group. The simulation key contains the incident tick, group, action and authority epoch. It assumes one recipient and identical requested outcomes within a key. A real implementation needs to preserve conflicting accounts, affected parties and new evidence. Inbox merging assumes a common reachable decision interface, even when groups cannot coordinate directly. It grants no additional authority.

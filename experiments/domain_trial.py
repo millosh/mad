@@ -28,10 +28,10 @@ def set_link(path,up):
                     break
 
 
-def trial(folder, lost, split=False, market=False):
+def trial(folder, lost, split=False, market=False, dual=False):
     monitor=Path(folder)/'control'
     wires={k:[] for k in 'ABCDE'}
-    for a,b in LINKS:
+    for a,b in (('AB','AD','BC','DC','BE','DE') if dual else LINKS):
         x,y=socket.socketpair()
         wires[a].append(x)
         wires[b].append(y)
@@ -51,7 +51,7 @@ def trial(folder, lost, split=False, market=False):
             subprocess.run(['/usr/sbin/mkfs.ext4','-q','-F',str(disk),'48M'],check=True)
             args = ['qemu-system-x86_64','-display','none','-accel','tcg','-cpu','max',
                     '-m','320','-monitor','none','-serial','file:'+str(logs[key]),
-                    '-kernel','/boot/vmlinuz-'+os.uname().release,'-initrd',('route'+key+'.gz' if market else 'domain.cpio.gz'),
+                    '-kernel','/boot/vmlinuz-'+os.uname().release,'-initrd',('route'+key+'.gz' if market or dual else 'domain.cpio.gz'),
                     '-drive',f'file={disk},format=raw,if=virtio',
                     '-append','console=ttyS0 quiet random.trust_cpu=on role='+key]
             if split and key=='E':
@@ -62,6 +62,12 @@ def trial(folder, lost, split=False, market=False):
             guests[key] = subprocess.Popen(args,pass_fds=tuple(s.fileno() for s in links))
             for link in links:
                 link.close()
+        if dual:
+            wait('A','BOTH PATHS')
+            guests[dual].kill()
+            guests[dual].wait()
+            wait('A','FRESH BINDING')
+            return
         if market:
             wait('A','PAIR ACTIVE')
             for key in 'CD':

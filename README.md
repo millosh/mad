@@ -30,6 +30,8 @@ A single implementation can combine these responsibilities. The bootstrap step c
 
 ## Status
 
+The [0.15 experiments](docs/results.md#015--independent-routes-off-site-replay-and-human-attention) test two discovery paths, negotiated compatibility, off-site recovery and attention budgets in populations of up to 10,000 modules.
+
 The [0.14 experiments](docs/results.md#014--routed-discovery-resilient-purchases-and-changing-implementations) cover routed discovery, leases that survive a site loss, Linux–Genode generations and recovery after combined failures.
 
 These are laboratory prototypes. The draft includes goals that have not been implemented. Each result should identify its workload, evidence and limits. Use disposable test resources.

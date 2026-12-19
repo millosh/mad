@@ -9,3 +9,4 @@ experiments/transport
 experiments/*.gz
 experiments/*.pem
 experiments/*.iso
+experiments/[ABC]/

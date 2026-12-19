@@ -418,3 +418,56 @@ python3 cross_os.py "$BUILD/var/run/mad_child.iso"
 ```
 
 Tested ISO SHA-256 was c26771fa195237ad7bf092fc6f716eed0f9bb1291de124e08d307e46ec33aef3. Build timestamps and local inputs may differ.
+
+## 0.15 · Independent routes, off-site replay and human attention
+
+### Cold discovery after losing either relay
+
+The [dual network](../experiments/dual.py) links A to B and D. Each relay has separate private links to C and E. No guest has an external NIC. B and D broadcast the buyer's signed query on their respective downstream links. The fixture expects both test identities on a path, including the negative control E. An absent E could therefore delay this test even if C is available. The service checks use pure affine computations and are independent of 0.14 payment settlement.
+
+| Relay terminated | Initial results via B and D | Cached result | Fresh request after clearing the buyer cache |
+| --- | --- | --- | --- |
+| B | 108 and 108 | 121 via D | 134 via D |
+| D | 108 and 108 | 121 via B | 134 via B |
+
+C offered modes 0 and 1. The first query preferred 1 and both peers selected it. The fresh query permitted only mode 0 and again asked both relays. E offered a different schema or a different permission and received no invocation. The [negative tests](../experiments/test_mad15.py) cover a replayed nonce, the wrong path, a signed lower preference, a boolean in place of an integer and a changed charge.
+
+### Three hosts across two sites
+
+Two hosts at the originating site and a remote host exchanged a synthetic queue over a private network. A saved 29 outputs. B restored and checked them. Both endorsed a bounded continuation. C recorded the package locally. A and B closed their endpoints and their test processes exited successfully. C observed both endpoints unreachable and replaced its Python process image. With only its local files it verified the two endorsements, refused a new minority write and completed 31 pure jobs. Counts changed from (5, 5, 19) to (10, 10, 40). The output digest for this run was dfeadcbbfffd324e1fad45e335c861e39529e686c3995415a2ffec59ba33020c. New runs use fresh random inputs.
+
+The test exercised actual hosts across sites and deliberate service withdrawal. It did not cut site power, disconnect the underlying network or cold boot a machine. The source closed after handoff. Loss before staging, independently verified infrastructure diversity and restoration of general write availability remain open.
+
+### Populations and human review
+
+The [model](../experiments/population15.py) replays each of [192 cases](../experiments/attention.csv) twice. There are four populations, four policies, three review capacities and two switches for absence and partition. Groups contain up to 100 modules. Every member reports each of six events. Repairs arrive at ticks 0, 12 and 24. Expansion requests arrive at 6, 16 and 30. Each group needs one decision per event. Prompts expire before service at age 12. The first-in, first-out queue has 1, 2 or 4 reviews per tick. When enabled, absence covers ticks 6 through 13 and the partition covers 6 through 17. Waiting is counted per affected module and event, capped at the deadline.
+
+At 1,000 modules, one review per tick and both disruptions enabled, 6,000 reports represented 60 incidents.
+
+| Policy | Prompts | Reviews | Duplicate reviews | Prior grants applied | Unresolved incidents | Module wait ticks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| One prompt per report | 6,000 | 34 | 28 | 0 | 54 | 68,000 |
+| Group within each partition | 90 | 34 | 7 | 0 | 33 | 58,200 |
+| Also preauthorize repair | 50 | 24 | 7 | 30 | 13 | 24,900 |
+| Also merge at the inbox | 30 | 24 | 0 | 30 | 6 | 22,000 |
+
+At 10,000 modules even the last policy with four reviews per tick left 196 of 600 incidents unresolved. The model assumes equal review cost and a shared inbox for the last policy. No human subjects, measured minutes or actual approval requests were involved. The trace hash covers prompts, grants and reviews. The replay check also compares all reported counters.
+
+### Reproduction
+
+Use disposable directories, Python 3.11 or later with assertions enabled and OpenSSL 3. All 81 tests passed. The two-relay experiment uses the same Debian 12 QEMU prerequisites as 0.14. Keep the guest images private.
+
+```sh
+python3 -m unittest -q
+python3 population15.py
+bash dual_build.sh
+python3 dual_trial.py
+```
+
+For the separate site trial run the following once from a fresh private copy of experiments. Supply three distinct private addresses and an unused port. The setup generates temporary credentials locally.
+
+```sh
+python3 site_setup.py "$IP_A" "$IP_B" "$IP_C" "$PORT"
+```
+
+Transfer only each host's corresponding directory over a private channel. Within those directories launch python3 site15.py A, python3 site15.py B and python3 site15.py C on the respective hosts within 135 seconds. B must reach A and C must reach B. Allow C to check both endpoints. Check for successful exits on all three hosts and the remote replay line. Discard the test directories and keys. See the [implementation](../experiments/site15.py) and [limits](recovery-contract.md).
