@@ -30,6 +30,8 @@ A single implementation can combine these responsibilities. The bootstrap step c
 
 ## Status
 
+The [0.17 experiments](docs/results.md#017--changing-witnesses-review-effort-and-worker-loss) test roster changes, the cost of reconsidering evidence and recovery without naming the next worker.
+
 The [0.16 experiments](docs/results.md#016--delayed-objections-and-interrupted-recovery) examine when missing information should block a decision, a transfer or a fresh service binding.
 
 The [0.15 experiments](docs/results.md#015--independent-routes-off-site-replay-and-human-attention) test two discovery paths, negotiated compatibility, off-site recovery and attention budgets in populations of up to 10,000 modules.

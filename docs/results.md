@@ -506,3 +506,43 @@ All 89 unit tests passed. The signed inbox tests include stale displays, contrad
 ### A missing discovery candidate
 
 The [partial discovery trial](../experiments/partial_trial.py) uses the same 0.15 guest preparation. Run bash dual_build.sh and python3 partial_trial.py in a fresh disposable checkout. This variant accepts the first verified compatible offer per required path. In two runs the harness terminated E together with either B or D after initial service. The surviving route returned 121 using the cached binding. After clearing the buyer cache, a fresh query negotiated mode 0 and returned 134 in both runs. The two surviving routes were D and B respectively. This test addresses loss of an optional candidate and one relay, with C continuously available on the same physical host.
+
+## 0.17 · Changing witnesses, review effort and worker loss
+
+### Membership and authorization
+
+The [review tests](../experiments/test_mad17.py) cover adding, removing and replacing witnesses, carrying an objection across a roster change, revising a report, rejecting stale epochs and approvals, and refusing removal of a silent witness. Two independent database connections race a revision against applying the earlier authorization. Exactly one operation succeeds. The effect is a local marker. The [contract](recovery-contract.md) describes the limits.
+
+### Review effort
+
+The [simulation](../experiments/cognitive17.py) repeats [810 configurations](../experiments/cognitive17.csv) twice. One, ten or 100 groups each request a restart at ticks 6, 16 and 30. An operator has two, four or eight attention units per tick and is absent during ticks 6 through 13. Work carries over across ticks. A decision expires before service at age 12. A clear review waits another two ticks before the effect. Changes at the effect tick take priority. A hold takes effect at review completion.
+
+Initially both reports are clear. After one, four or eight ticks, one incident in five receives an objection from the second witness and another adds two witnesses with fresh clearances. Five offsets rotate these changes. An update resets a queued review in place or cancels a pending effect and puts the revised case back in the queue. After the effect the model only records a late objection. This is a separate timing model with idealized instant evidence delivery at the update tick. It does not run the signed protocol.
+
+The flat model charges one unit per review. Rereading costs one per report plus one or three extra units for disagreement. Reuse preserves at most one unit for the unchanged first account when the second changes. Roster expansion always resets all credit. Reusing reading effort never carries over approval.
+
+Ten groups, four units per tick, four ticks of delay and three units for disagreement gave these totals across five offsets, or 150 incident instances per policy.
+
+| Policy | Units | Discarded units | Completed reviews | Revoked approvals | Applied | Held | Expired | Objections after effect |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Flat | 162 | 12 | 162 | 12 | 126 | 16 | 8 | 14 |
+| Reread | 392 | 32 | 141 | 16 | 90 | 21 | 39 | 4 |
+| Reuse | 384 | 24 | 141 | 16 | 90 | 21 | 39 | 4 |
+
+Discarded units count superseded effort only. Late objections are a subset of applied cases. Across 270 paired comparisons, reuse reduced discarded work in 136, reduced total effort in 48, and avoided an expiry in three. None of the paired runs changed the number of objections arriving after the effect. These synthetic units do not measure human cognition.
+
+### Three hosts, three worker failures
+
+A and B endorsed the checkpoint of 29 results and C staged it. In a local rehearsal and again across three hosts, the harness interrupted workers before committing zero-based positions 32 and 59 and just after committing 43. The remaining worker finished. Each run produced 31 distinct continuation commits and 60 total results, with counts (10, 10, 40). Every result matched a separate uninterrupted replay of that input. The cross-site result digest was 05a8c4a7a48058695c7daa152f68a8bd014b0a5db68841171a0973078c59c499. Random inputs change the digest between runs.
+
+### Reproduction
+
+From experiments with Python 3.11 or newer, OpenSSL 3 and assertions enabled, run python3 -m unittest -q and python3 cognitive17.py. For the three-host experiment prepare disposable private directories with site_setup.py as in 0.15. Start python3 site17.py A and python3 site17.py B in the respective directories. On C run the following within the 125-second startup window.
+
+```sh
+TRIAL_FAULTS=before32,after43,before59 python3 site17.py C
+```
+
+Check the worker exit codes (0, 71, 71, 72) in sorted order. The harness preselects fault points only. Without TRIAL_FAULTS no faults are injected. Discard the test directories and private keys.
+
+All 98 tests passed. The concurrent revision and effect test also passed ten additional runs.

@@ -20,5 +20,5 @@ if __name__=='__main__':
         root['keys'][name]=public(key)
     for name in addrs:
         (Path(name)/'trust.json').write_bytes(canonical(root))
-        for module in 'site16 site15 certified epochs vm_node quorum budget fair durable'.split():
+        for module in 'site17 site16 site15 certified epochs vm_node quorum budget fair durable'.split():
             shutil.copy(module+'.py',name)
