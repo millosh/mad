@@ -7,7 +7,7 @@ from certified import digest,require
 POLICIES=('flat','reread','reuse')
 
 
-def simulate(groups,capacity,delay,penalty,policy,offset=0):
+def simulate(groups,capacity,delay,penalty,policy,offset=0,allocate=None,window=0):
     require(policy in POLICIES and capacity>0 and penalty>=0 and delay>=0)
     events={}
     cases={}
@@ -60,6 +60,18 @@ def simulate(groups,capacity,delay,penalty,policy,offset=0):
                 trace.append((t,k,'apply',x['version']))
         budget=0 if 6<=t<14 else capacity
         while budget and queue:
+            if allocate is not None:
+                # Give the policy only current demand, deadlines and known conflict.
+                ready=[(i,cases[i]['start']+12,cases[i]['remaining'],cases[i]['conflict'])
+                       for i in queue if cases[i]['outcome'] is None]
+                if not ready:
+                    break
+                pick=allocate(ready,t,budget,capacity)
+                if pick is None:
+                    break
+                require(any(r[0]==pick for r in ready))
+                queue.remove(pick)
+                queue.appendleft(pick)
             k=queue[0]
             x=cases[k]
             if x['outcome'] is not None:
@@ -78,7 +90,7 @@ def simulate(groups,capacity,delay,penalty,policy,offset=0):
                 if x['conflict']:
                     x['outcome']='hold'
                 else:
-                    x['due']=t+2
+                    x["due"]=max(t+2,x["start"]+window)
                 trace.append((t,k,'review',x['version']))
     totals={s:sum(x['outcome']==s for x in cases.values()) for s in ('apply','hold','expired')}
     require(sum(totals.values())==3*groups and used==lost+sum(x['spent'] for x in cases.values()))

@@ -546,3 +546,36 @@ TRIAL_FAULTS=before32,after43,before59 python3 site17.py C
 Check the worker exit codes (0, 71, 71, 72) in sorted order. The harness preselects fault points only. Without TRIAL_FAULTS no faults are injected. Discard the test directories and private keys.
 
 All 98 tests passed. The concurrent revision and effect test also passed ten additional runs.
+
+## 0.18 · Cold recovery, standby witnesses and review scheduling
+
+### Losing all workers and the working copy
+
+Three hosts across two sites used independent local storage. The two producer processes exited after placing matching signed packages on A and B. C first loaded the package from A. A's endpoint then closed. Four C workers exited at injected failures before committing zero-based jobs 31 and 40 and just after committing 36 and 44. The host observed exit codes 71, 71, 72 and 72. It removed the disposable work directory, checked that it was gone and started a fresh process in an empty directory. That process obtained the matching package from B.
+
+The package digest in this run was 4b0063a27c4def3cb0d35db407dbf25cda82c9ad20b0246933bccff9d49c4d95. The new population restored 29 results and committed 31 jobs. Its 60 results matched uninterrupted replay, with counts (10, 10, 40) and digest 5369c7fbe73c348aa1e8c8a551d7065b2eed2f0bebacb1337bc43427eb3cdd7a. The loss of C's work directory discarded 16 additional local commits. Their computations were repeated. Input bytes and digests change between runs.
+
+This was process extinction with a surviving archive and a host bootstrap. The physical hosts remained online. The [recovery rules](recovery-contract.md) state the limits on authority and replay.
+
+### Replacement under explicit prior authority
+
+The [tests](../experiments/test_mad18.py) replace a silent witness, reopen the database and require fresh evidence. Negative cases include a short observation interval, stale proof, one observer, copied signatures, false acceptance, an unauthorized replacement and an existing objection. A late objection from the replaced party also blocks an approval pending application. A blocked case needs independent resolution.
+
+### Timing and allocation
+
+The [270 paired settings](../experiments/adaptive18.csv) reuse the 0.17 population model with reading credit. All FIFO trace hashes matched the archived reference. A second [1,440-row comparison](../experiments/window18.csv) crosses both policies with two minimum action ages and adds a ten-tick delay outside the eight-tick window. Every setting was replayed. Counts below pool the 270 settings with delays of one, four or eight ticks. Larger populations contribute more incidents. Neither reviews nor cognitive costs were measured on people.
+
+| Policy | Minimum age | Units | Applied | Held | Expired | Objections after action |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| FIFO | 0 | 17,588 | 4,587 | 890 | 24,493 | 320 |
+| Adaptive | 0 | 16,117 | 3,115 | 2,353 | 24,502 | 355 |
+| FIFO | 8 | 18,488 | 4,055 | 1,020 | 24,895 | 0 |
+| Adaptive | 8 | 17,106 | 2,509 | 2,583 | 24,878 | 0 |
+
+Objections after action are a subset of applied cases. With no minimum age, adaptive allocation reduced expiry in 70 settings and increased it in 74. It increased late objections in 33 and decreased them in none. At delay ten, the 90 settings per policy produced 316 late objections for FIFO and 324 for adaptive allocation under either window. A delay bound cannot be inferred from this workload. FIFO remains the default.
+
+### Reproduction
+
+Run python3 -m unittest -q and python3 adaptive18.py in experiments with assertions enabled, Python 3.11 or later and OpenSSL 3. All 108 tests passed. The simulator regenerates both CSV files.
+
+Use the 0.15 three-host setup with three fresh private directories. C must be able to reach A and B, and A and B must reach each other. Start python3 site18.py A, python3 site18.py B and python3 site18.py C on the corresponding machines within the startup window of 140 seconds. Check matching package digests, four injected exits, and four successful replacement exits. Use disposable copies only. Discard each test directory and private key afterward.

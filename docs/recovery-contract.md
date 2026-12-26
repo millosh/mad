@@ -211,3 +211,27 @@ The operator signs the view including the ordered membership and signed accounts
 The [worker experiment](../experiments/site17.py) reuses the limited two-signature grant from 0.15 and the durable receipt from 0.16. The host starts a population of four workers once. Each verifies the staged grant and competes for a local transaction. The next job follows from durable progress. The transaction stores its queue snapshot, result and unique sequence record together. Before commit a crash leaves the old position available. After commit the next worker sees the new position. Neither worker identities nor exit codes choose a successor.
 
 The destination and job interval are preauthorized. The population shares a trusted disk and one SQLite writer lock. This test serializes work and copies an entire small checkpoint for each job. It establishes no speedup. No process is spawned in response to a failure. Losing all workers requires external startup. Loss of the common disk, a permanently stuck writer, interrupted confirmation and external side effects require independent recovery rules.
+
+## 0.18 · Recovery from absence
+
+### Cold start after worker extinction
+
+The [cold-start experiment](../experiments/site18.py) separates computation, storage and activation. A and B each persist the same package on their own disk before their respective producer exits. The package carries two signatures over one fixed authorization for C, the original checkpoint and a pure workload. The two archive endpoints respond to authenticated pulls. A serves the first copy and closes. B can serve the same grant later without a filesystem shared with A or C.
+
+C's host harness starts an initial population, observes every worker exit, discards the work directory and starts a fresh boot process. That process has only installed code, identity, the trial trust root and archive addresses. It tries the configured endpoints with bounded retries. A timeout can trigger another attempt. A package with invalid endorsements cannot authorize work. Exhaustion of the search stops recovery. The checkpoint is the source of truth for a new local queue. No remote filesystem or previous C database is mounted.
+
+A host activation mechanism and independently retained information are essential. The experiment deliberately supplies both. It does not recover from erasure of all copies. Recovery repeats any speculative work since the certified checkpoint. This is suitable for the pure fixture. External effects would need independent durable receipts or fencing. Once started, workers on C still serialize progress through their new local SQLite file.
+
+### A missing witness
+
+The [standby policy](../experiments/standby18.py) applies only to roles declared substitutable before review starts. Pin each old-to-new assignment, the key directory, three observer keys and an absence interval in the review root. A registrar signs the exact current view, old and new identities, observation interval and expiry. At least two distinct observers sign that same statement and the proposed substitute signs acceptance. All signatures have separate purposes. The supplied logical clock must be trusted.
+
+An interval shorter than the configured delay, an expired statement, an unknown substitute or an outstanding objection by the missing witness prevents substitution. Non-substitutable roles stay required. A roster change, its proof, epoch increment and approval invalidation commit together. Other witnesses' objections survive. Every clearance must be renewed. A late signed objection from the retired witness in its retirement epoch blocks the review if received before the local effect. An old clearance cannot reinstate authority. A completed effect remains final.
+
+These observer statements are synthetic. Distinct keys do not establish independent observation, physical separation or genuine absence. This policy explicitly delegates a role. No timeout on its own can waive a veto or lower a voting threshold.
+
+### Spending attention
+
+The [adaptive allocator](../experiments/adaptive18.py) sees current workload, remaining effort, known objections, expiry, capacity and the current tick. It receives no future event schedule. For each candidate compute the last useful review tick as expiry minus one for a hold or expiry minus three for an approval. The latter allows two ticks before action. Exclude cases whose remaining cost exceeds the current budget plus the later capacity through that last tick. Reconsider on every scheduling opportunity. Among feasible cases prefer known objections, then earlier deadlines, less remaining work and finally lower incident ID. This heuristic assumes nominal future capacity and cannot guarantee service to every group.
+
+The optional action window sets the earliest effect tick relative to opening. If review finishes at r, an ordinary approval takes effect at the later of r+2 and opening+window. Updates at that tick are processed first. Capacity allocation cannot change who is authorized or override an objection.

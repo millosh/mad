@@ -53,6 +53,9 @@ class Review:
     def clear(s):
         return not s['blocked'] and all(k in s['reports'] and s['reports'][k][0][4]=='clear' for k in s['members'])
 
+    def late_report(self,s,packet):
+        raise ValueError('stale witness or epoch')
+
     def report(self,packet):
         body,sig=packet
         ref,epoch,author,prev,vote,note=body
@@ -60,7 +63,9 @@ class Review:
                 and vote in ('clear','object') and type(note) is str and 0<len(note)<=256)
         verify(self.keys[author],'witness17',body,sig)
         with self.edit() as s:
-            require(s['effect'] is None and s['epoch']==epoch and author in s['members'])
+            require(s['effect'] is None)
+            if s['epoch']!=epoch or author not in s['members']:
+                return self.late_report(s,packet)
             old=s['reports'].get(author)
             if ['report',packet] in s['history'] or ['gap',packet] in s['history']:
                 return False
